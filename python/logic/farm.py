@@ -1,0 +1,148 @@
+"""농장 칸: 야생 땅을 도구로 정리하고 경작해서 모를 심는다 (P3).
+
+칸 상태:
+    wild_grass --낫(1)----> cleared --괭이(1)--> tilled --볍씨(1)--> planted
+    wild_rock  --곡괭이(2)--^
+    wild_tree  (지금은 벨 수 없음. 도끼와 그늘 제거는 Should)
+
+농장 구역 전체를 4 m 격자로 덮고, 제외 영역(호수, 도로, 울타리 안 마당)에는 칸이 없다.
+울타리 안 논(plots)은 처음부터 정리돼 있고 fenced = True (야생 동물 로직에서 안전한 칸).
+행동마다 행동력을 쓴다. 한 달에 AP_MAX, 잠들면 회복(6단계), 그 전까지 F9 디버그 회복.
+칸 찾기는 균일 격자(W10): 칸 번호 = floor((x - 원점) / 칸 크기), O(1).
+이 모듈은 OpenGL과 pygame을 모른다.
+"""
+import math
+import random
+
+WILD_GRASS, WILD_ROCK, WILD_TREE = "wild_grass", "wild_rock", "wild_tree"
+CLEARED, TILLED, PLANTED = "cleared", "tilled", "planted"
+
+TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed", "볍씨")]   # 핫바 순서
+TOOL_NAME = dict(TOOLS)
+TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
+
+# 칸 상태 -> (필요한 도구, 다음 상태, 행동력, 동작 이름)
+ACTIONS = {
+    WILD_GRASS: ("sickle", CLEARED, 1, "풀 베기"),
+    WILD_ROCK: ("pickaxe", CLEARED, 2, "돌 깨기"),
+    CLEARED: ("hoe", TILLED, 1, "땅 갈기"),
+    TILLED: ("seed", PLANTED, 1, "모 심기"),
+}
+
+STATE_NAME = {WILD_GRASS: "풀숲", WILD_ROCK: "돌밭", WILD_TREE: "나무", CLEARED: "정리된 땅",
+              TILLED: "갈아 둔 논", PLANTED: "모를 심은 논"}
+
+
+def josa(word, with_final="이", without_final="가"):
+    """받침이 있으면 '이', 없으면 '가' (낫이, 괭이가)."""
+    c = ord(word[-1]) - 0xAC00
+    return with_final if 0 <= c < 11172 and c % 28 else without_final
+
+
+def inside(rect, x, z):
+    return rect[0] <= x <= rect[2] and rect[1] <= z <= rect[3]
+
+
+class Tile:
+    def __init__(self, i, j, state, x0, z0, size, cols, fenced=False):
+        self.i, self.j = i, j              # 열(x 방향), 행(z 방향)
+        self.number = j * cols + i + 1     # 1번부터: 북쪽 줄부터 서 -> 동 (지시용 번호)
+        self.state = state
+        self.x0, self.z0, self.size = x0, z0, size
+        self.fenced = fenced               # 울타리 안 (야생 동물로부터 안전)
+
+    @property
+    def center(self):
+        return (self.x0 + self.size / 2, self.z0 + self.size / 2)
+
+    def bounds(self):
+        return self.x0, self.z0, self.x0 + self.size, self.z0 + self.size
+
+
+class Farm:
+    AP_MAX = 10
+    REACH = 1.6        # m, 플레이어 앞 이만큼 떨어진 점이 든 칸을 대상으로
+
+    def __init__(self, cfg):
+        """cfg = farm.json의 "farm":
+        origin, tile, cols, rows: 격자 / plots: 처음부터 정리된 논 [x0, z0, x1, z1]
+        fence: 울타리 [x0, z0, x1, z1] (그 안에서 plots 밖은 마당이라 칸 없음)
+        exclude: 칸을 두지 않을 사각형들 (호수, 도로) / lake도 자동으로 제외
+        wild: {"grass": 0.55, "rock": 0.30, "tree": 0.15} / noTreeNear: [[x, z, r], ...]"""
+        self.ox, self.oz = cfg["origin"]
+        self.size = float(cfg.get("tile", 4))
+        self.cols, self.rows = int(cfg["cols"]), int(cfg["rows"])
+        plots, fence = cfg.get("plots"), cfg.get("fence")
+        exclude = list(cfg.get("exclude", [])) + ([cfg["lake"]] if "lake" in cfg else [])
+        w = cfg.get("wild", {"grass": 0.55, "rock": 0.30, "tree": 0.15})
+        kinds = [(WILD_GRASS, w.get("grass", 0)), (WILD_ROCK, w.get("rock", 0)), (WILD_TREE, w.get("tree", 0))]
+        total = sum(p for _, p in kinds)
+        no_tree = cfg.get("noTreeNear", [])
+        rng = random.Random(cfg.get("seed", 7))
+        self.grid, self.tiles = {}, []
+        for j in range(self.rows):
+            for i in range(self.cols):
+                x0, z0 = self.ox + i * self.size, self.oz + j * self.size
+                cx, cz = x0 + self.size / 2, z0 + self.size / 2
+                if any(inside(r, cx, cz) for r in exclude):
+                    continue
+                if plots and inside(plots, cx, cz):
+                    state, fenced = CLEARED, True
+                elif fence and inside(fence, cx, cz):
+                    continue                                   # 울타리 안 마당(집 앞, 둘레)
+                else:
+                    u, state, fenced = rng.random() * total, WILD_GRASS, False
+                    for kind, p in kinds:
+                        if u < p:
+                            state = kind
+                            break
+                        u -= p
+                    if state == WILD_TREE and any(math.hypot(cx - x, cz - z) < r for x, z, r in no_tree):
+                        state = WILD_GRASS                     # 문 앞, 정류장 앞은 나무로 막지 않음
+                t = Tile(i, j, state, x0, z0, self.size, self.cols, fenced)
+                self.grid[(i, j)] = t
+                self.tiles.append(t)
+        self.ap = self.AP_MAX
+
+    # -- 칸 찾기 (균일 격자) ------------------------------------------------
+    def tile_at(self, x, z):
+        return self.grid.get((math.floor((x - self.ox) / self.size), math.floor((z - self.oz) / self.size)))
+
+    def target(self, pos, heading):
+        """플레이어가 바라보는 칸 (발밑이 아니라 손이 닿는 앞쪽)."""
+        return self.tile_at(pos[0] + math.sin(heading) * self.REACH, pos[2] + math.cos(heading) * self.REACH)
+
+    def near(self, x, z, r):
+        """(x, z)에서 r m 안의 칸들 (디버그 번호 표시용)."""
+        return [t for t in self.tiles if math.hypot(t.center[0] - x, t.center[1] - z) < r]
+
+    # -- 행동 ---------------------------------------------------------------
+    def check(self, tile, tool):
+        """(할 수 있나, 안내 문구)"""
+        if tile.state == WILD_TREE:
+            return False, "나무: 지금은 벨 수 없어요 (도끼는 추후)"
+        if tile.state not in ACTIONS:
+            return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
+        need, _, cost, verb = ACTIONS[tile.state]
+        if tool != need:
+            name = TOOL_NAME[need]
+            return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"
+        if self.ap < cost:
+            return False, f"행동력이 부족해요 ({verb}에 {cost} 필요, F9: 디버그 회복)"
+        return True, f"E: {verb} (행동력 {cost})"
+
+    def act(self, tile, tool):
+        """행동을 실행하고 (성공 여부, 메시지)를 돌려준다."""
+        ok, text = self.check(tile, tool)
+        if not ok:
+            return False, text
+        _, nxt, cost, verb = ACTIONS[tile.state]
+        tile.state = nxt
+        self.ap -= cost
+        return True, f"{verb} 완료! 남은 행동력 {self.ap}"
+
+    def refill(self):
+        self.ap = self.AP_MAX
+
+    def count(self, state):
+        return sum(t.state == state for t in self.tiles)

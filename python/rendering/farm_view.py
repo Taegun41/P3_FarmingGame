@@ -1,0 +1,101 @@
+"""농장의 모습: logic.farm의 칸 상태를 Kenney 모델로 바꿔 그리고, 울타리를 세운다 (P3).
+
+- 야생 칸 하나에 모델 하나(덤불, 바위, 나무 중 하나)만 둬서 물체 수를 줄인다.
+- 칸 상태가 바뀔 때만 그 칸의 인스턴스를 다시 만든다.
+- 모델 크기는 칸 크기에 맞춰 자동으로 배율을 정한다(키트마다 원래 크기가 달라서).
+- 나무는 기둥 충돌(원)을 만든다. 울타리는 Kenney fence_simple을 둘레에 이어 붙인다.
+"""
+import math
+import random
+
+import numpy as np
+
+from physics import make_collider
+from scene import load_model
+
+DIRT_LIFT = 0.06   # m, 흙 이랑 윗면을 바닥보다 띄워 z-fighting 방지 (W10)
+GRASS = ["nature-kit/plant_bushLarge.glb", "nature-kit/grass_large.glb", "nature-kit/plant_bushDetailed.glb"]
+ROCKS = ["nature-kit/stone_largeA.glb", "nature-kit/stone_largeB.glb", "nature-kit/stone_largeC.glb"]
+TREES = ["nature-kit/tree_default.glb", "nature-kit/tree_oak.glb", "nature-kit/tree_fat.glb",
+         "nature-kit/tree_pineDefaultA.glb", "nature-kit/tree_detailed.glb"]
+TREE_RADIUS = 0.4  # m, 줄기 충돌
+
+
+def fit(scene, rel, width):
+    """모델의 가로 폭이 width m가 되는 배율 (키트 배율에 곱해짐)."""
+    lo, hi = load_model(rel).bounds
+    w = max(hi[0] - lo[0], hi[2] - lo[2]) * scene.kit_scale.get(rel.split("/")[0], 1.0)
+    return width / w if w > 1e-6 else 1.0
+
+
+class FarmView:
+    def __init__(self, farm, scene, renderer):
+        self.farm, self.scene, self.renderer = farm, scene, renderer
+        self.by_tile = {}
+        self.colliders = []          # 나무 줄기 (main.py가 scene.colliders에 더함)
+        for t in farm.tiles:
+            self.refresh(t)
+
+    def instances(self):
+        return [inst for insts in self.by_tile.values() for inst in insts]
+
+    def _put(self, out, rel, x, z, width, rot=0.0, y=0.0):
+        inst = self.scene.make({"model": rel, "pos": [x, y, z], "rotY": rot, "scale": fit(self.scene, rel, width)})
+        self.renderer.upload(inst.model)
+        out.append(inst)
+        return inst
+
+    def refresh(self, tile):
+        rng = random.Random(tile.j * 1000 + tile.i)       # 칸마다 늘 같은 모양
+        cx, cz = tile.center
+        s = self.farm.size
+        jx, jz = (rng.random() - 0.5) * s * 0.3, (rng.random() - 0.5) * s * 0.3
+        out = []
+        if tile.state == "wild_grass":
+            self._put(out, rng.choice(GRASS), cx + jx, cz + jz, s * rng.uniform(0.7, 0.95), rng.uniform(0, 360))
+        elif tile.state == "wild_rock":
+            self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75), rng.uniform(0, 360))
+        elif tile.state == "wild_tree":
+            inst = self._put(out, rng.choice(TREES), cx + jx * 0.5, cz + jz * 0.5, s * rng.uniform(0.75, 0.95),
+                             rng.uniform(0, 360))
+            self.colliders.append(("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0))
+        elif tile.state in ("tilled", "planted"):
+            self._put(out, "nature-kit/crops_dirtDoubleRow.glb", cx, cz, s * 0.95, y=DIRT_LIFT)
+            if tile.state == "planted":                   # 모: 벼 L-시스템이 들어오기 전 임시 모습
+                for dx in (-0.25, 0.25):
+                    for dz in (-0.2, 0.2):
+                        self._put(out, "nature-kit/crops_leafsStageA.glb", cx + dx * s, cz + dz * s, s * 0.15,
+                                  rng.uniform(0, 360), y=DIRT_LIFT)
+        # cleared: 아무것도 없음 (잔디 바닥 그대로)
+        self.by_tile[(tile.i, tile.j)] = out
+
+
+def build_fence(scene, rect, gate=None, rel="nature-kit/fence_simple.glb"):
+    """울타리 사각형 rect = [x0, z0, x1, z1]을 따라 울타리 조각을 세운다.
+    gate = [x_a, x_b]: 남쪽 변에서 비워 둘 문 자리. -> (인스턴스들, 충돌들)"""
+    x0, z0, x1, z1 = rect
+    lo, hi = load_model(rel).bounds
+    length = (hi[0] - lo[0]) * scene.kit_scale.get(rel.split("/")[0], 1.0)   # 조각 하나 길이 (x 방향)
+    insts = []
+
+    def run(a, b, fixed, along_x):
+        if b - a < 0.5:
+            return
+        n = max(1, math.ceil((b - a) / length))
+        step = (b - a) / n
+        for k in range(n):
+            c = a + step * (k + 0.5)
+            pos = [c, 0, fixed] if along_x else [fixed, 0, c]
+            insts.append(scene.make({"model": rel, "pos": pos, "rotY": 0 if along_x else 90,
+                                     "scale": step / length}))
+
+    run(x0, x1, z0, True)                                     # 북
+    if gate:                                                  # 남 (문 자리 비움)
+        run(x0, gate[0], z1, True)
+        run(gate[1], x1, z1, True)
+    else:
+        run(x0, x1, z1, True)
+    run(z0, z1, x0, False)                                    # 서
+    run(z0, z1, x1, False)                                    # 동
+    cols = [c for c in (make_collider(i.name, *i.aabb(), i.pos) for i in insts) if c]
+    return insts, cols

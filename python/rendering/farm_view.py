@@ -14,10 +14,15 @@ from physics import make_collider
 from scene import load_model
 
 DIRT_LIFT = 0.06   # m, 흙 이랑 윗면을 바닥보다 띄워 z-fighting 방지 (W10)
-GRASS = ["nature-kit/plant_bushLarge.glb", "nature-kit/grass_large.glb", "nature-kit/plant_bushDetailed.glb"]
-ROCKS = ["nature-kit/stone_largeA.glb", "nature-kit/stone_largeB.glb", "nature-kit/stone_largeC.glb"]
-TREES = ["nature-kit/tree_default.glb", "nature-kit/tree_oak.glb", "nature-kit/tree_fat.glb",
-         "nature-kit/tree_pineDefaultA.glb", "nature-kit/tree_detailed.glb"]
+# 야생 칸과 숲 띠 모델: Quaternius Stylized Nature MegaKit (CC0)
+Q = "quaternius-nature/"
+GRASS = [Q + n + ".gltf" for n in ("Bush_Common", "Bush_Common_Flowers", "Plant_1_Big", "Plant_7_Big", "Fern_1")]
+SMALL = [Q + n + ".gltf" for n in ("Grass_Common_Tall", "Grass_Wispy_Tall", "Flower_3_Group", "Flower_4_Group",
+                                   "Clover_1", "Grass_Common_Short")]
+ROCKS = [Q + n + ".gltf" for n in ("Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3")]
+PEBBLES = [Q + n + ".gltf" for n in ("Pebble_Round_1", "Pebble_Round_3", "Pebble_Square_2", "Pebble_Square_4")]
+TREES = [Q + n + ".gltf" for n in ("CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5",
+                                   "Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5")]
 TREE_RADIUS = 0.4  # m, 줄기 충돌
 
 
@@ -51,10 +56,15 @@ class FarmView:
         s = self.farm.size
         jx, jz = (rng.random() - 0.5) * s * 0.3, (rng.random() - 0.5) * s * 0.3
         out = []
-        if tile.state == "wild_grass":
+        if tile.state == "wild_grass":                     # 큰 덤불 하나 + 가끔 작은 풀이나 꽃
             self._put(out, rng.choice(GRASS), cx + jx, cz + jz, s * rng.uniform(0.7, 0.95), rng.uniform(0, 360))
-        elif tile.state == "wild_rock":
+            if rng.random() < 0.7:
+                self._put(out, rng.choice(SMALL), cx - jx * 2, cz - jz * 2 + s * 0.25, s * rng.uniform(0.25, 0.35),
+                          rng.uniform(0, 360))
+        elif tile.state == "wild_rock":                    # 바위 하나 + 자갈 하나
             self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75), rng.uniform(0, 360))
+            self._put(out, rng.choice(PEBBLES), cx - jx * 2 + s * 0.3, cz - jz * 2, s * rng.uniform(0.12, 0.18),
+                      rng.uniform(0, 360))
         elif tile.state == "wild_tree":
             inst = self._put(out, rng.choice(TREES), cx + jx * 0.5, cz + jz * 0.5, s * rng.uniform(0.75, 0.95),
                              rng.uniform(0, 360))
@@ -70,8 +80,7 @@ class FarmView:
         self.by_tile[(tile.i, tile.j)] = out
 
 
-FOREST = ["nature-kit/tree_pineDefaultA.glb", "nature-kit/tree_pineDefaultB.glb", "nature-kit/tree_pineRoundA.glb",
-          "nature-kit/tree_default.glb", "nature-kit/tree_oak.glb", "nature-kit/tree_fat.glb"]
+FOREST = TREES                     # 숲 띠도 Quaternius 활엽수·소나무
 
 
 def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_out=(), seed=11):
@@ -93,7 +102,7 @@ def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_ou
             if -outer <= d <= inner and not any(r[0] <= px <= r[2] and r[1] <= pz <= r[3] for r in keep_out):
                 rel = rng.choice(FOREST)
                 insts.append(scene.make({"model": rel, "pos": [px, 0, pz], "rotY": rng.uniform(0, 360),
-                                         "scale": fit(scene, rel, rng.uniform(3.2, 4.6))}))
+                                         "scale": fit(scene, rel, rng.uniform(4.0, 5.6))}))
             gz += spacing
         gx += spacing
     return insts

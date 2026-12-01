@@ -5,7 +5,7 @@
   "areas": {
     "village": { "center": [0, 0],   "half": [78, 78] },
     "farm":    { "center": [400, 0], "half": [44, 44], "margin": 16,
-                 "forest": { "inner": 5, "outer": 7, "spacing": 4.0,
+                 "forest": { "inner": 5, "outer": 7, "spacing": 5.0,
                              "keepOut": [[436, 8, 470, 22], [352, 18, 384, 48]] },
                  "exit": [440, 10, 446, 20], "arrive": [434, 15] }
   },

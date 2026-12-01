@@ -1,0 +1,17 @@
+{
+  "include": "scene.json",
+  "ground": { "size": 1000, "color": "#7cb85a" },
+  "areas": {
+    "village": { "center": [0, 0],   "half": [78, 78] },
+    "farm":    { "center": [400, 0], "half": [50, 50] }
+  },
+  "busStops": { "village": [62, 20], "farm": [400, 40] },
+  "player": { "model": "mini-characters/character-male-a.glb", "pos": [400, 0, 30], "rotY": 180 },
+  "dog": { "model": "cube-pets/animal-dog.glb", "pos": [403, 0, 30], "home": [403, 0, 30], "wanderRadius": 4 },
+  "props": [
+    { "model": "city-kit-commercial/detail-awning.glb", "pos": [62, 0, 18], "rotY": 0 },
+    { "model": "car-kit/van.glb", "pos": [66, 0, 20], "rotY": 0 },
+    { "model": "city-kit-commercial/detail-awning.glb", "pos": [400, 0, 38], "rotY": 0 },
+    { "model": "car-kit/van.glb", "pos": [404, 0, 40], "rotY": 0 }
+  ]
+}

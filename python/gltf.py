@@ -72,19 +72,28 @@ class Model:
     def __init__(self, path):
         self.path = path
         self.name = os.path.splitext(os.path.basename(path))[0]
-        with open(path, "rb") as f:
-            data = f.read()
-        magic, version, _ = struct.unpack_from("<III", data, 0)
-        assert magic == 0x46546C67 and version == 2, "not a GLB 2.0 file"
-        off, self.bin = 12, b""
-        while off < len(data):
-            length, ctype = struct.unpack_from("<II", data, off)
-            chunk = data[off + 8: off + 8 + length]
-            if ctype == 0x4E4F534A:      # 'JSON'
-                self.json = json.loads(chunk)
-            elif ctype == 0x004E4942:    # 'BIN'
-                self.bin = chunk
-            off += 8 + length
+        if path.lower().endswith(".gltf"):  # P3: text glTF + .bin + image files next to it (Quaternius)
+            with open(path, encoding="utf-8") as f:
+                self.json = json.load(f)
+            self.bin = b""
+            buffers = self.json.get("buffers", [])
+            if buffers and "uri" in buffers[0]:
+                with open(os.path.join(os.path.dirname(path), buffers[0]["uri"]), "rb") as f:
+                    self.bin = f.read()
+        else:
+            with open(path, "rb") as f:
+                data = f.read()
+            magic, version, _ = struct.unpack_from("<III", data, 0)
+            assert magic == 0x46546C67 and version == 2, "not a GLB 2.0 file"
+            off, self.bin = 12, b""
+            while off < len(data):
+                length, ctype = struct.unpack_from("<II", data, off)
+                chunk = data[off + 8: off + 8 + length]
+                if ctype == 0x4E4F534A:      # 'JSON'
+                    self.json = json.loads(chunk)
+                elif ctype == 0x004E4942:    # 'BIN'
+                    self.bin = chunk
+                off += 8 + length
         self._read_nodes()
         self._read_materials()
         self._read_meshes()
@@ -147,7 +156,10 @@ class Model:
             pbr = m.get("pbrMetallicRoughness", {})
             mat = {"name": m.get("name", ""),
                    "color": np.array(pbr.get("baseColorFactor", [1, 1, 1, 1]), np.float32),
-                   "image": None}
+                   "image": None,
+                   # P3: cut-out leaves (alphaMode MASK) and two-sided surfaces
+                   "cutoff": m.get("alphaCutoff", 0.5) if m.get("alphaMode") == "MASK" else 0.0,
+                   "double": bool(m.get("doubleSided", False))}
             tex = pbr.get("baseColorTexture")
             if tex is not None:
                 img = self.json["images"][self.json["textures"][tex["index"]]["source"]]

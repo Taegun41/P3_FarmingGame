@@ -30,6 +30,12 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
+from logic.farm import TOOLS, Farm
+from rendering.culling import cull
+from rendering.farm_view import FarmView, build_fence
+from rendering.hud import Hud
+from rendering.mountains import MountainRing
+from rendering.water import make_lake
 
 W, H = 1280, 720
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
@@ -114,8 +120,47 @@ class Game:
         self.area = self.area_of(self.player.pos)
         self.bus_t = None                        # seconds into the bus ride, None when not riding
         self.bus_moved = False
-        self.fog_density = self.renderer.fog_density
-        self.hint = ""                           # interaction hint, shown in the window title for now
+        self.base_fog = self.renderer.fog_density  # starter value, used where an area sets no "fog"
+        self.apply_area_fog()
+        self.hint = ""                           # interaction hint (HUD and window title)
+
+        # P3: farm tiles, tools and action points (farm.json "farm"), fence and lake
+        fc = d.get("farm")
+        self.farm = Farm(fc) if fc else None
+        self.farm_view = None
+        extra = []
+        if self.farm:
+            self.farm_view = FarmView(self.farm, scene, self.renderer)
+            scene.colliders += self.farm_view.colliders          # tree trunks on wild tiles
+            if "fence" in fc:
+                insts, cols = build_fence(scene, fc["fence"], fc.get("gate"))
+                extra += insts
+                scene.colliders += cols
+            if "lake" in fc:
+                lake, col = make_lake(fc["lake"])
+                extra.append(lake)
+                scene.colliders.append(col)
+        # P3: distant scenery per area (a ring of low mountains around the farm), one mesh each
+        for a in (self.areas or {}).values():
+            m = a.get("mountains")
+            if m:
+                extra.append(Instance(MountainRing(m.get("rIn", 110), m.get("rOut", 160),
+                                                   tuple(m.get("height", (15, 35))), m.get("gap", 50),
+                                                   m.get("gapDir", 90), m.get("color", "#5f7f6a")),
+                                      (a["center"][0], 0.0, a["center"][1])))
+        for inst in extra:
+            self.renderer.upload(inst.model)
+        self.everything += extra
+
+        self.tool = 0                            # index into TOOLS (hotbar slot)
+        self.target_tile = None                  # tile in front of the player
+        self.message, self.message_t = "", 0.0   # short result message
+        self.month, self.money = 3, 1_000_000    # placeholders until the turn and economy steps
+        self.hud = Hud(W, H)
+        self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
+        self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
+        self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
+        self.fps = 0.0
 
     # -- areas and bus (P3) ------------------------------------------------
     BUS_RADIUS = 3.0        # m, how close to the stop the player must be
@@ -130,11 +175,19 @@ class Game:
                 return name
         return None
 
+    def apply_area_fog(self):
+        """Each area may set its own fog density ("fog" in farm.json)."""
+        a = self.areas.get(self.area) if self.areas and self.area else None
+        self.fog_density = a.get("fog", self.base_fog) if a else self.base_fog
+        self.renderer.fog_density = self.fog_density
+
     def in_area(self, inst, margin=10.0):
-        """Draw only what is in the current area (the ground is always drawn)."""
+        """Draw only what is in the current area (the ground is always drawn).
+        "margin" in farm.json widens it for distant scenery (the farm's mountains and road)."""
         if not self.areas or inst is self.scene.ground or self.area is None:
             return True
         a = self.areas[self.area]
+        margin = a.get("margin", margin)
         p = inst.pos
         return (abs(p[0] - a["center"][0]) <= a["half"][0] + margin and
                 abs(p[2] - a["center"][1]) <= a["half"][1] + margin)
@@ -146,11 +199,25 @@ class Game:
         return math.hypot(self.player.pos[0] - stop[0], self.player.pos[2] - stop[1]) < self.BUS_RADIUS
 
     def interact(self):
-        """E key: take the bus at a stop, otherwise wave like the starter did."""
-        if self.bus_t is None and self.near_stop():
+        """E key: bus at a stop > work on the farm tile in front > wave like the starter did."""
+        if self.bus_t is not None:
+            return
+        if self.near_stop():
             self.bus_t, self.bus_moved = 0.0, False
+        elif self.target_tile is not None:
+            ok, msg = self.farm.act(self.target_tile, TOOLS[self.tool][0])
+            if ok:
+                self.farm_view.refresh(self.target_tile)
+                self.player.wave(toward=np.array([self.target_tile.center[0], 0.0, self.target_tile.center[1]]))
+            self.say(msg)
         else:
             self.player.wave()
+
+    def say(self, msg, seconds=1.8):
+        self.message, self.message_t = msg, seconds
+
+    def select_tool(self, k):
+        self.tool = k % len(TOOLS)
 
     def teleport_to(self, area):
         """Move the player, the dog and the ball next to the bus stop of another area."""
@@ -164,6 +231,7 @@ class Game:
         dog.set_state("FOLLOW")
         self.ball.hold_at((0.0, -10.0, 0.0))     # hidden, like at the start
         self.area = area
+        self.apply_area_fog()                    # the fade continues from the new area's fog
         self.cam.target = self.player.pos + (0, 1.4, 0)   # no smooth follow across 400 m
 
     def update_bus(self, dt):
@@ -241,7 +309,16 @@ class Game:
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
         self.update_bus(dt)
-        self.hint = "E: 버스 타기" if self.bus_t is None and self.near_stop() else ""
+        self.target_tile = None
+        if self.farm and self.bus_t is None and self.area in (None, "farm"):
+            self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
+        if self.bus_t is None and self.near_stop():
+            self.hint = "E: 버스 타기"
+        elif self.target_tile is not None:
+            self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, TOOLS[self.tool][0])[1]
+        else:
+            self.hint = ""
+        self.message_t = max(0.0, self.message_t - dt)
         if self.walk_target is not None:              # blocked by a wall for a while: give up
             moved = np.linalg.norm((self.player.pos - before)[[0, 2]])
             self.stuck = self.stuck + dt if moved < 0.3 * Player.WALK * dt else 0.0
@@ -256,14 +333,109 @@ class Game:
 
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
-        visible = [i for i in self.everything if self.in_area(i)]   # P3: only the current area
-        self.renderer.render(visible, view, proj, self.cam.eye, self.player.pos, self.selected)
+        farm_insts = self.farm_view.instances() if self.farm_view else []
+        visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
+        shadow = visible
+        if self.culling:                              # P3 (W10): view frustum and sun-box culling
+            keep = (self.scene.ground,)
+            shadow = cull(visible, self.renderer.light_view_proj(self.player.pos), keep)
+            visible_main = cull(visible, proj @ view, keep)
+        else:
+            visible_main = visible
+        self.counts = (len(visible_main), len(shadow), len(visible))
+        self.renderer.render(visible_main, view, proj, self.cam.eye, self.player.pos, self.selected,
+                             shadow_instances=shadow)
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
-        self.minimap.draw(self)                       # HUD, drawn last on top
+        t = self.target_tile                          # P3: outline the tile in front of the player
+        if t is not None:
+            ok = self.farm.check(t, TOOLS[self.tool][0])[0]
+            x0, z0, x1, z1 = t.bounds()
+            self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
+                                     (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
+        self.minimap.draw(self)                       # minimap
+        self.draw_hud(view, proj)                     # P3: 2D HUD, drawn last on top
+
+    def world_to_screen(self, p, view, proj):
+        """World point -> window pixels (origin top left), None if behind the camera."""
+        c = proj @ view @ np.array([p[0], p[1], p[2], 1.0])
+        if c[3] <= 1e-6:
+            return None
+        return (c[0] / c[3] + 1) / 2 * W, (1 - c[1] / c[3]) / 2 * H
+
+    def draw_debug_overlay(self, view, proj):
+        """P3 debug (F2): tile numbers near the player, compass labels, position, draw counts.
+        Only for talking about the scene while developing; turn off or remove at the end."""
+        h = self.hud
+        p = self.player.pos
+        if self.farm and self.area in (None, "farm"):
+            for t in self.farm.near(p[0], p[2], 14.0):
+                cx, cz = t.center
+                s = self.world_to_screen((cx, 0.4, cz), view, proj)
+                if s is None or not (0 <= s[0] <= W and 0 <= s[1] <= H):
+                    continue
+                label = str(t.number)
+                w, th = h.text_size(label, 18)
+                sel = t is self.target_tile
+                h.rect(s[0] - w / 2 - 5, s[1] - th / 2 - 2, w + 10, th + 4,
+                       (0.9, 0.7, 0.1, 0.85) if sel else (0, 0, 0, 0.5))
+                h.text(label, s[0], s[1], 18, (0, 0, 0, 1) if sel else (1, 1, 1, 1),
+                       center=True, middle=True, shadow=not sel)
+        if self.areas and self.area:                  # compass at the four edges (north is -Z, like the minimap)
+            a = self.areas[self.area]
+            (cx, cz), (hx, hz) = a["center"], a["half"]
+        else:
+            (cx, cz), (hx, hz) = (p[0], p[2]), (30, 30)
+        for name, (dx, dz) in (("북 N", (0, -hz)), ("남 S", (0, hz)), ("동 E", (hx, 0)), ("서 W", (-hx, 0))):
+            s = self.world_to_screen((cx + dx, 2.0, cz + dz), view, proj)
+            if s is not None and 0 <= s[0] <= W and 0 <= s[1] <= H:
+                h.text(name, s[0], s[1], 22, (1.0, 0.55, 0.55, 1), center=True, middle=True)
+        m = self.minimap
+        h.text("북 N", m.left + MAP_SIZE / 2, m.top + 4, 16, (1.0, 0.6, 0.6, 1), center=True)
+        under = self.farm.tile_at(p[0], p[2]) if self.farm else None
+        h.text(f"위치 ({p[0]:.1f}, {p[2]:.1f})" + (f"   발밑 {under.number}번 칸" if under else ""),
+               18, H - 34, 16, (1, 1, 1, 0.9))
+        main_n, shadow_n, total = self.counts
+        h.text(f"{self.fps:.0f} fps   그리기 {main_n}/{total}, 그림자 {shadow_n}   컬링 {'켬' if self.culling else '끔'} (F3)",
+               18, H - 56, 14, (1, 1, 1, 0.75))
+        h.text("F2: 디버그 표시 끄기", 18, H - 76, 14, (1, 1, 1, 0.6))
+
+    def draw_hud(self, view, proj):
+        """P3: status panel (top left), hotbar (bottom), hint and message."""
+        h = self.hud
+        h.begin()
+        if self.debug_overlay:
+            self.draw_debug_overlay(view, proj)
+        h.rect(16, 16, 330, 84, (0.05, 0.08, 0.06, 0.55))
+        place = {"farm": "농장", "village": "마을"}.get(self.area, "")
+        h.text(f"{self.month}월   돈 {self.money:,}원", 28, 22, 22)
+        if place:
+            h.text(place, 300, 24, 18, (0.8, 1.0, 0.8, 1))
+        if self.farm:
+            ap, mx = self.farm.ap, self.farm.AP_MAX
+            h.text(f"행동력 {ap}/{mx}", 28, 60, 18)
+            for k in range(mx):
+                h.rect(140 + k * 18, 64, 13, 18, (0.98, 0.78, 0.2, 1.0) if k < ap else (1, 1, 1, 0.18))
+        n, s, gap = len(TOOLS), 68, 8                 # hotbar
+        x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
+        for k, (_, name) in enumerate(TOOLS):
+            x = x0 + k * (s + gap)
+            h.rect(x, y0, s, s, (0.05, 0.08, 0.06, 0.6))
+            if k == self.tool:
+                h.frame(x - 3, y0 - 3, s + 6, s + 6, 3, (1.0, 0.85, 0.2, 1.0))
+            h.text(str(k + 1), x + 6, y0 + 3, 14, (1, 1, 1, 0.75))
+            h.text(name, x + s / 2, y0 + s / 2 + 4, 18, center=True, middle=True)
+        if self.hint:                                 # hint above the hotbar
+            w, th = h.text_size(self.hint, 20)
+            h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
+            h.text(self.hint, W / 2, y0 - 43, 20, center=True)
+        if self.message_t > 0:                        # result message, upper middle
+            a = min(1.0, self.message_t / 0.4)
+            h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
+        h.end()
 
 
 class Demo:
@@ -359,6 +531,15 @@ def main():
                     game.throw()
                 elif e.key == pygame.K_e:
                     game.interact()                   # P3: bus at a stop, otherwise wave
+                elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar
+                elif e.key == pygame.K_F2:                    # P3 debug overlay
+                    game.debug_overlay = not game.debug_overlay
+                elif e.key == pygame.K_F3:                    # P3: culling on/off (compare fps)
+                    game.culling = not game.culling
+                elif e.key == pygame.K_F9 and game.farm:      # P3 debug: refill action points
+                    game.farm.refill()
+                    game.say("디버그: 행동력 회복")
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:
@@ -374,8 +555,12 @@ def main():
                     game.click(*e.pos)
                 press = None
             elif e.type == pygame.MOUSEWHEEL:
-                cam.zoom(e.y)
+                if pygame.key.get_mods() & pygame.KMOD_CTRL:   # P3: Ctrl + wheel zooms
+                    cam.zoom(e.y)
+                else:                                          # P3: wheel changes the tool
+                    game.select_tool(game.tool - e.y)
 
+        game.fps = clock.get_fps()
         keys = pygame.key.get_pressed()
         if demo:
             demo.step(sim_t, dt)

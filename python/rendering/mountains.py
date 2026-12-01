@@ -1,0 +1,67 @@
+"""먼 산줄기: 농장을 멀리서 둘러싸는 낮은 산을 코드로 만든다 (P3).
+
+지평선의 딱딱한 선을 가리되 갇힌 느낌이 들지 않게,
+  - 멀리(110~160 m) 두어 안개에 흐리게 보이고(공기 원근법),
+  - 한 방향(버스길이 나가는 동쪽)은 뚫어 바깥으로 이어진 느낌을 남긴다.
+
+둘레를 seg 조각으로 나누고, 단면은 산기슭 -> 능선 -> 뒷사면 4줄의 점으로 만든다.
+능선 높이 = 주기가 서로 다른 사인파 세 개의 합(반복이 눈에 띄지 않음).
+산줄기 전체가 메시 하나라 draw call도 하나다.
+"""
+import math
+
+import numpy as np
+
+from scene import PlaneModel, srgb_hex_to_linear
+
+
+def smoothstep(e0, e1, x):
+    t = min(1.0, max(0.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+class MountainRing(PlaneModel):
+    def __init__(self, r_in=110.0, r_out=160.0, height=(15.0, 35.0), gap_deg=50.0, gap_dir_deg=90.0,
+                 color="#5f7f6a", seed=3, seg=128):
+        """gap_dir_deg: 뚫린 방향. 0 = 남(+z), 90 = 동(+x), 180 = 북, 270 = 서."""
+        super().__init__(1.0, srgb_hex_to_linear(color))
+        self.name = "mountains"
+        rng = np.random.default_rng(seed)
+        phase = rng.uniform(0, 2 * math.pi, 3)
+        d = r_out - r_in
+        rows = [(r_in, -0.02, 0.0), (r_in + 0.35 * d, 0.65, 0.7), (r_in + 0.6 * d, 1.0, 0.0), (r_out, 0.55, 1.9)]
+        hmin, hmax = height
+        half_gap, gap_dir = math.radians(gap_deg) / 2, math.radians(gap_dir_deg)
+        pos = []
+        for k in range(seg + 1):                      # 마지막 열 = 첫 열 (둘레를 닫음)
+            th = 2 * math.pi * k / seg - math.pi       # x = r sin(th), z = r cos(th)
+            off_gap = abs((th - gap_dir + math.pi) % (2 * math.pi) - math.pi)
+            open_ = smoothstep(half_gap, half_gap + math.radians(25), off_gap)   # 틈에서 0
+            for r, f, off in rows:
+                n = (0.5 * math.sin(3 * th + phase[0] + off) + 0.3 * math.sin(7 * th + phase[1] + off)
+                     + 0.2 * math.sin(13 * th + phase[2] + off))          # -1..1
+                hgt = (hmin + (hmax - hmin) * (0.5 + 0.5 * n)) * f * open_ if f > 0 else -0.5
+                pos.append((r * math.sin(th), hgt, r * math.cos(th)))
+        pos = np.array(pos, np.float32)
+        nr = len(rows)
+        idx = []
+        for k in range(seg):
+            for q in range(nr - 1):
+                a, b = k * nr + q, k * nr + q + 1
+                c, e = (k + 1) * nr + q, (k + 1) * nr + q + 1
+                for tri in ((a, c, b), (b, c, e)):
+                    p0, p1, p2 = pos[list(tri)]
+                    if np.cross(p1 - p0, p2 - p0)[1] < 0:  # 앞면이 위(안쪽)를 보도록: 뒷면 제거(W10) 대비
+                        tri = (tri[0], tri[2], tri[1])
+                    idx += tri
+        idx = np.array(idx, np.uint32)
+        nrm = np.zeros_like(pos)                       # 정점 법선 = 이웃 삼각형 법선의 합
+        t = idx.reshape(-1, 3)
+        fn = np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]])
+        for c in range(3):
+            np.add.at(nrm, t[:, c], fn)
+        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+        pr = self.meshes[0][0]
+        pr.position, pr.normal, pr.indices = pos, nrm.astype(np.float32), idx
+        pr.uv = np.zeros((len(pos), 2), np.float32)
+        self.bounds = (pos.min(0), pos.max(0))

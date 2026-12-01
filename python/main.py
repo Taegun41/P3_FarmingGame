@@ -214,9 +214,12 @@ class Game:
             return True
         a = self.areas[self.area]
         margin = a.get("margin", margin)
-        p = inst.pos
-        return (abs(p[0] - a["center"][0]) <= a["half"][0] + margin and
-                abs(p[2] - a["center"][1]) <= a["half"][1] + margin)
+        # P3: test the world box, not inst.pos: merged meshes (static batches) sit at the origin
+        # with their vertices already in world space
+        lo, hi = inst.aabb()
+        (cx, cz), (hx, hz) = a["center"], a["half"]
+        return (lo[0] <= cx + hx + margin and hi[0] >= cx - hx - margin and
+                lo[2] <= cz + hz + margin and hi[2] >= cz - hz - margin)
 
     def near_stop(self):
         stop = self.bus_stops.get(self.area)

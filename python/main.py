@@ -32,6 +32,7 @@ from scene import Instance, Scene, SphereModel
 from sound import Sound
 from logic.farm import TOOLS, Farm
 from rendering.culling import cull
+from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_fence, build_forest
 from rendering.hud import Hud
 from rendering.mountains import MountainRing
@@ -151,9 +152,17 @@ class Game:
         # P3: a dense forest belt along an area's edge, so the walkable limit is something you can see
         for a in (self.areas or {}).values():
             fo = a.get("forest")
-            if fo:
-                extra += build_forest(scene, a["center"], a["half"], fo.get("inner", 5), fo.get("outer", 7),
-                                      fo.get("spacing", 4.0), fo.get("keepOut", ()))
+            if fo:                               # background only: no collision, no picking, merged once
+                trees = build_forest(scene, a["center"], a["half"], fo.get("inner", 5), fo.get("outer", 7),
+                                     fo.get("spacing", 4.0), fo.get("keepOut", ()))
+                extra += build_batches(trees, a["center"], fo.get("chunks", 8))   # static batching
+                w = fo.get("wall")
+                if w:                            # dark wall behind the last row: nothing shows through
+                    out = fo.get("outer", 7)
+                    extra.append(Instance(ForestWall(a["center"], (a["half"][0] + out, a["half"][1] + out),
+                                                     tuple(w.get("height", (7, 10))), w.get("color", "#2c4a2a"),
+                                                     gaps=fo.get("keepOut", ()))))
+                self.forest_trees = len(trees)
         # P3: distant scenery per area (a ring of low mountains around the farm), one mesh each
         for a in (self.areas or {}).values():
             m = a.get("mountains")

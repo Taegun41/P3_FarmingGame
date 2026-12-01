@@ -75,3 +75,11 @@
 
 - Kenney에는 이 밖에도 CC0 3D 키트가 많습니다(가구, 우주, 성, 음식, 플랫포머 등). 같은 스타일이라 섞어 쓰기 좋습니다.
 - 다른 곳의 에셋을 쓸 때는 라이선스를 확인하고 보고서에 출처를 적으세요. CC-BY는 출처 표기가 필수입니다.
+
+## P3에서 추가한 에셋
+
+| 폴더 | 내용 | 출처 | 라이선스 |
+|---|---|---|---|
+| `assets/models/quaternius-nature` | Stylized Nature MegaKit (무료 Standard 버전, 68개 모델: 나무, 덤불, 풀, 꽃, 돌, 버섯 등). glTF 형식만 넣음 | Quaternius, https://quaternius.com/packs/stylizednaturemegakit.html | CC0 1.0 |
+
+- 같은 팩의 FBX, OBJ 등 다른 형식은 `_잡동사니/`에 보관하고 저장소에는 올리지 않음

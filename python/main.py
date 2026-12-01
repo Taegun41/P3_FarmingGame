@@ -106,6 +106,87 @@ class Game:
         self.show_boxes = False
         self.minimap = Minimap(W, H)
 
+        # P3: areas and bus (farm.json). The village and the farm are far apart in one world;
+        # a bus stop moves the player between them behind a fog fade. Without "areas"
+        # (the original scene.json) nothing below changes the starter behaviour.
+        self.areas = d.get("areas")              # {"village": {"center": [x, z], "half": [hx, hz]}, ...}
+        self.bus_stops = d.get("busStops", {})   # {"village": [x, z], "farm": [x, z]}
+        self.area = self.area_of(self.player.pos)
+        self.bus_t = None                        # seconds into the bus ride, None when not riding
+        self.bus_moved = False
+        self.fog_density = self.renderer.fog_density
+        self.hint = ""                           # interaction hint, shown in the window title for now
+
+    # -- areas and bus (P3) ------------------------------------------------
+    BUS_RADIUS = 3.0        # m, how close to the stop the player must be
+    BUS_FADE = 0.6          # s, fog in; the same time again to fog out
+    BUS_FOG = 0.5           # fog density at the darkest moment (the screen is all fog)
+
+    def area_of(self, p):
+        if not self.areas:
+            return None
+        for name, a in self.areas.items():
+            if all(abs(p[i] - a["center"][j]) <= a["half"][j] for i, j in ((0, 0), (2, 1))):
+                return name
+        return None
+
+    def in_area(self, inst, margin=10.0):
+        """Draw only what is in the current area (the ground is always drawn)."""
+        if not self.areas or inst is self.scene.ground or self.area is None:
+            return True
+        a = self.areas[self.area]
+        p = inst.pos
+        return (abs(p[0] - a["center"][0]) <= a["half"][0] + margin and
+                abs(p[2] - a["center"][1]) <= a["half"][1] + margin)
+
+    def near_stop(self):
+        stop = self.bus_stops.get(self.area)
+        if stop is None:
+            return False
+        return math.hypot(self.player.pos[0] - stop[0], self.player.pos[2] - stop[1]) < self.BUS_RADIUS
+
+    def interact(self):
+        """E key: take the bus at a stop, otherwise wave like the starter did."""
+        if self.bus_t is None and self.near_stop():
+            self.bus_t, self.bus_moved = 0.0, False
+        else:
+            self.player.wave()
+
+    def teleport_to(self, area):
+        """Move the player, the dog and the ball next to the bus stop of another area."""
+        sx, sz = self.bus_stops[area]
+        self.player.pos[:] = (sx, 0.0, sz + 2.0)
+        self.walk_target, self.selected = None, None
+        dog = self.dog
+        dog.inst.pos[:] = (sx + 1.2, 0.0, sz + 2.5)
+        dog.home = dog.inst.pos.copy()           # wander here, do not walk back to the old area
+        dog.goal, dog.ball, dog.greeted = None, None, True
+        dog.set_state("FOLLOW")
+        self.ball.hold_at((0.0, -10.0, 0.0))     # hidden, like at the start
+        self.area = area
+        self.cam.target = self.player.pos + (0, 1.4, 0)   # no smooth follow across 400 m
+
+    def update_bus(self, dt):
+        if self.bus_t is None:
+            return
+        self.bus_t += dt
+        k = max(0.0, 1.0 - abs(self.bus_t / self.BUS_FADE - 1.0))   # 0 -> 1 -> 0
+        self.renderer.fog_density = self.fog_density + k * self.BUS_FOG
+        if self.bus_t >= self.BUS_FADE and not self.bus_moved:
+            self.bus_moved = True
+            self.teleport_to("farm" if self.area == "village" else "village")
+        if self.bus_t >= 2 * self.BUS_FADE:
+            self.bus_t = None
+            self.renderer.fog_density = self.fog_density
+
+    def keep_in_area(self):
+        if self.area is None:
+            return
+        a = self.areas[self.area]
+        p = self.player.pos
+        p[0] = float(np.clip(p[0], a["center"][0] - a["half"][0], a["center"][0] + a["half"][0]))
+        p[2] = float(np.clip(p[2], a["center"][1] - a["half"][1], a["center"][1] + a["half"][1]))
+
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
@@ -154,8 +235,13 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
+        if self.bus_t is not None:                    # P3: riding the bus, no walking
+            move = move * 0
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
+        self.keep_in_area()                           # P3: areas are separate places
+        self.update_bus(dt)
+        self.hint = "E: 버스 타기" if self.bus_t is None and self.near_stop() else ""
         if self.walk_target is not None:              # blocked by a wall for a while: give up
             moved = np.linalg.norm((self.player.pos - before)[[0, 2]])
             self.stuck = self.stuck + dt if moved < 0.3 * Player.WALK * dt else 0.0
@@ -170,7 +256,8 @@ class Game:
 
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
-        self.renderer.render(self.everything, view, proj, self.cam.eye, self.player.pos, self.selected)
+        visible = [i for i in self.everything if self.in_area(i)]   # P3: only the current area
+        self.renderer.render(visible, view, proj, self.cam.eye, self.player.pos, self.selected)
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
         if self.walk_target is not None:
@@ -271,7 +358,7 @@ def main():
                 elif e.key == pygame.K_f:
                     game.throw()
                 elif e.key == pygame.K_e:
-                    game.player.wave()
+                    game.interact()                   # P3: bus at a stop, otherwise wave
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:
@@ -309,7 +396,9 @@ def main():
         if fps_t > 0.5:
             fps_t = 0
             sel = f"  |  selected: {game.selected.name}" if game.selected else ""
-            pygame.display.set_caption(f"P3 Starter  |  {clock.get_fps():.0f} fps  |  dog: {game.dog.state}{sel}")
+            where = f"  |  {game.area}" if game.area else ""
+            hint = f"  |  {game.hint}" if game.hint else ""
+            pygame.display.set_caption(f"P3 Starter  |  {clock.get_fps():.0f} fps  |  dog: {game.dog.state}{sel}{where}{hint}")
     if rec:
         rec.stdin.close()
         rec.wait()

@@ -200,7 +200,8 @@ class Renderer:
             self.sun_color = np.array(sun["color"], float) * sun.get("intensity", 2.0)
 
     # -- resources ---------------------------------------------------------
-    def _texture_from_rgba(self, rgba):
+    def _texture_from_rgba(self, rgba, nearest=False):
+        """nearest (P3): no mipmaps and no blending, so palette cells never bleed into each other."""
         h, w = rgba.shape[:2]
         tex = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, tex)
@@ -209,7 +210,7 @@ class Renderer:
         # so the image is uploaded without flipping.
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba)
         glGenerateMipmap(GL_TEXTURE_2D)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST if nearest else GL_LINEAR_MIPMAP_LINEAR)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)  # crisp color atlas
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
@@ -218,6 +219,11 @@ class Renderer:
     def texture(self, image):
         if image is None:
             return self.white
+        if image[0] == "rgba":                  # P3: ("rgba", key, array) made in code (rice palette)
+            key = ("rgba", image[1])
+            if key not in self.textures:
+                self.textures[key] = self._texture_from_rgba(image[2], nearest=True)
+            return self.textures[key]
         kind, src = image
         key = src if kind == "file" else id(src)
         if key not in self.textures:

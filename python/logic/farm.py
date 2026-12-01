@@ -14,8 +14,10 @@
 import math
 import random
 
+from logic.lsystem import RIPE_STAGE, STAGES, RiceCrop
+
 WILD_GRASS, WILD_ROCK, WILD_TREE = "wild_grass", "wild_rock", "wild_tree"
-CLEARED, TILLED, PLANTED = "cleared", "tilled", "planted"
+CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
 
 TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed", "볍씨")]   # 핫바 순서
 TOOL_NAME = dict(TOOLS)
@@ -28,10 +30,11 @@ ACTIONS = {
     WILD_ROCK: ("pickaxe", CLEARED, 1, "돌 깨기", 2),
     CLEARED: ("hoe", TILLED, 1, "땅 갈기", 1),
     TILLED: ("seed", PLANTED, 1, "모 심기", 1),
+    RIPE: ("sickle", TILLED, 1, "벼 베기", 1),         # 수확하면 다시 갈아 둔 논
 }
 
 STATE_NAME = {WILD_GRASS: "풀숲", WILD_ROCK: "돌밭", WILD_TREE: "나무", CLEARED: "정리된 땅",
-              TILLED: "갈아 둔 논", PLANTED: "모를 심은 논"}
+              TILLED: "갈아 둔 논", PLANTED: "모를 심은 논", RIPE: "익은 벼"}
 
 
 def josa(word, with_final="이", without_final="가"):
@@ -52,6 +55,8 @@ class Tile:
         self.x0, self.z0, self.size = x0, z0, size
         self.fenced = fenced               # 울타리 안 (야생 동물로부터 안전)
         self.progress = 0                  # 여러 번 쳐야 하는 칸에서 지금까지 친 횟수
+        self.crop = None                   # 심은 벼 (logic.lsystem.RiceCrop)
+        self.sunlight = 1.0                # 이번 달 일조량 0~1 (3·4단계에서 shadow map으로 측정, 지금은 F8로 시험)
 
     @property
     def center(self):
@@ -65,8 +70,8 @@ class Farm:
     AP_MAX = 10
     REACH = 1.6        # m, 플레이어 앞 이만큼 떨어진 점이 든 칸을 대상으로
 
-    def __init__(self, cfg):
-        """cfg = farm.json의 "farm":
+    def __init__(self, cfg, crops=None):
+        """crops = data/crops.json (벼 수치). cfg = farm.json의 "farm":
         origin, tile, cols, rows: 격자 / plots: 처음부터 정리된 논 [x0, z0, x1, z1]
         fence: 울타리 [x0, z0, x1, z1] (그 안에서 plots 밖은 마당이라 칸 없음)
         exclude: 칸을 두지 않을 사각형들 (호수, 도로) / lake도 자동으로 제외
@@ -106,6 +111,8 @@ class Farm:
                 self.grid[(i, j)] = t
                 self.tiles.append(t)
         self.ap = self.AP_MAX
+        self.crops = crops or {}
+        self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
     def tile_at(self, x, z):
@@ -124,6 +131,8 @@ class Farm:
         """(할 수 있나, 안내 문구)"""
         if tile.state == WILD_TREE:
             return False, "나무: 지금은 벨 수 없어요 (도끼는 추후)"
+        if tile.state == PLANTED and tile.crop is not None:
+            return False, f"벼 {STAGES[tile.crop.stage]} · 일조량 {tile.sunlight:.0%} (F7: 한 달 지나기, F8: 일조량 바꾸기)"
         if tile.state not in ACTIONS:
             return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
         need, _, cost, verb, hits = ACTIONS[tile.state]
@@ -145,11 +154,33 @@ class Farm:
         tile.progress += 1
         if tile.progress < hits:
             return True, f"{verb} {tile.progress}/{hits}! 남은 행동력 {self.ap}", False
+        msg = f"{verb} 완료! 남은 행동력 {self.ap}"
+        if nxt == PLANTED and "rice" in self.crops:          # 모심기: 칸마다 벼 L-시스템을 만든다
+            tile.crop = RiceCrop(self.crops["rice"], seed=tile.number * 7919 + 17)
+            tile.crop.plant(tile.sunlight)
+        if tile.state == RIPE and tile.crop is not None:     # 수확: 문자열에서 이삭을 센다 (P2 harvest)
+            c = tile.crop.counts()
+            for k in self.harvested:
+                self.harvested[k] += c[k]
+            msg = f"수확! 정상 이삭 {c['ok']}개 (쭉정이 {c['empty']}, 쓰러짐 {c['lodged']}) 남은 행동력 {self.ap}"
+            tile.crop = None
         tile.state, tile.progress = nxt, 0
-        return True, f"{verb} 완료! 남은 행동력 {self.ap}", True
+        return True, msg, True
 
     def refill(self):
         self.ap = self.AP_MAX
+
+    def advance_month(self):
+        """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
+        6단계에서는 잠들기·타임랩스가 부르고, 지금은 디버그 키 F7이 부른다."""
+        changed = []
+        for t in self.tiles:
+            if t.state == PLANTED and t.crop is not None:
+                t.crop.advance(t.sunlight)
+                if t.crop.stage >= RIPE_STAGE:
+                    t.state = RIPE
+                changed.append(t)
+        return changed
 
     def count(self, state):
         return sum(t.state == state for t in self.tiles)

@@ -11,7 +11,8 @@ import random
 import numpy as np
 
 from physics import make_collider
-from scene import load_model
+from rendering.plant_mesh import build_crop_model
+from scene import Instance, load_model
 
 DIRT_LIFT = 0.06   # m, 흙 이랑 윗면을 바닥보다 띄워 z-fighting 방지 (W10)
 # 야생 칸과 숲 띠 모델: Quaternius Stylized Nature MegaKit (CC0)
@@ -71,13 +72,12 @@ class FarmView:
             inst = self._put(out, rng.choice(TREES), cx + jx * 0.5, cz + jz * 0.5, s * rng.uniform(0.75, 0.95),
                              rng.uniform(0, 360))
             self.colliders.append(("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0))
-        elif tile.state in ("tilled", "planted"):
+        elif tile.state in ("tilled", "planted", "ripe"):
             self._put(out, "nature-kit/crops_dirtDoubleRow.glb", cx, cz, s * 0.95, y=DIRT_LIFT)
-            if tile.state == "planted":                   # 모: 벼 L-시스템이 들어오기 전 임시 모습
-                for dx in (-0.25, 0.25):
-                    for dz in (-0.2, 0.2):
-                        self._put(out, "nature-kit/crops_leafsStageA.glb", cx + dx * s, cz + dz * s, s * 0.15,
-                                  rng.uniform(0, 360), y=DIRT_LIFT)
+            if tile.crop is not None:                     # 벼: L-시스템 문자열 -> 3D 굴성 터틀 메시 (칸당 하나)
+                inst = Instance(build_crop_model(tile.crop, s), (cx, DIRT_LIFT, cz))
+                self.renderer.upload(inst.model)
+                out.append(inst)
         # cleared: 아무것도 없음 (잔디 바닥 그대로)
         self.by_tile[(tile.i, tile.j)] = out
 

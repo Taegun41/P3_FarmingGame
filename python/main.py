@@ -135,7 +135,10 @@ class Game:
 
         # P3: farm tiles, tools and action points (farm.json "farm"), fence and lake
         fc = d.get("farm")
-        self.farm = Farm(fc) if fc else None
+        crops_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "crops.json")
+        with open(crops_path, encoding="utf-8") as f:
+            crops = json.load(f)                 # P3: rice numbers (from Project 2 config.js)
+        self.farm = Farm(fc, crops) if fc else None
         self.farm_view = None
         extra = []
         if self.farm:
@@ -619,6 +622,16 @@ def main():
                     game.pixel_on = not game.pixel_on
                 elif e.key == pygame.K_F5:                    # P3: toon shading on/off
                     game.renderer.toon = not game.renderer.toon
+                elif e.key == pygame.K_F7 and game.farm:      # P3 debug: one month passes (until sleeping exists)
+                    t0 = time.time()
+                    changed = game.farm.advance_month()
+                    for t in changed:
+                        game.farm_view.refresh(t)
+                    game.say(f"디버그: 한 달 지남 (벼 {len(changed)}칸, {time.time() - t0:.1f}초)")
+                elif e.key == pygame.K_F8 and game.target_tile is not None:   # P3 debug: sunlight of a tile
+                    t = game.target_tile
+                    t.sunlight = {1.0: 0.6, 0.6: 0.3}.get(round(t.sunlight, 1), 1.0)
+                    game.say(f"디버그: {t.number}번 칸 일조량 {t.sunlight:.0%}")
                 elif e.key == pygame.K_F9 and game.farm:      # P3 debug: refill action points
                     game.farm.refill()
                     game.say("디버그: 행동력 회복")

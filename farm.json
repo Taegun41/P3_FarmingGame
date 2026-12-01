@@ -1,7 +1,7 @@
 {
   "include": "scene.json",
   "ground": { "size": 1000, "color": "#7cb85a" },
-  "camera": { "fixed": true, "yaw": 0, "pitch": 55, "dist": 16, "fov": 35, "zoom": [9, 22] },
+  "camera": { "fixed": false, "yaw": 0, "pitch": 55, "dist": 16, "fov": 35, "zoom": [9, 22] },
   "areas": {
     "village": { "center": [0, 0],   "half": [78, 78] },
     "farm":    { "center": [400, 0], "half": [44, 44], "margin": 16,

@@ -109,7 +109,7 @@ class Game:
         self.cam.target = self.player.pos + (0, 1.4, 0)
         cc = d.get("camera", {})                  # P3: Stardew-like fixed top-down view (farm.json "camera")
         self.cam_fixed = bool(cc.get("fixed"))
-        self.zoom_range = tuple(cc.get("zoom", (3.0, 30.0)))
+        self.zoom_range = tuple(cc.get("zoom", (3.0, 30.0))) if self.cam_fixed else (3.0, 30.0)   # free view: starter range
         if self.cam_fixed:
             self.cam.pitch = math.radians(cc.get("pitch", 55))
             self.cam.dist = cc.get("dist", 16)

@@ -70,6 +70,35 @@ class FarmView:
         self.by_tile[(tile.i, tile.j)] = out
 
 
+FOREST = ["nature-kit/tree_pineDefaultA.glb", "nature-kit/tree_pineDefaultB.glb", "nature-kit/tree_pineRoundA.glb",
+          "nature-kit/tree_default.glb", "nature-kit/tree_oak.glb", "nature-kit/tree_fat.glb"]
+
+
+def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_out=(), seed=11):
+    """구역 경계를 따라 빽빽한 숲 띠를 두른다: 경계 안쪽 inner m ~ 바깥 outer m.
+    플레이어가 갈 수 있는 경계(구역 half)가 숲 띠 안쪽 가장자리와 맞도록 farm.json에서 맞춘다.
+    keep_out: 나무를 두지 않을 사각형(버스길 출구, 호수). 충돌은 만들지 않는다(구역 경계가 막음)."""
+    rng = random.Random(seed)
+    cx, cz = center
+    hx, hz = half
+    x0, z0, x1, z1 = cx - hx, cz - hz, cx + hx, cz + hz
+    insts = []
+    gx = x0 - outer
+    while gx <= x1 + outer:
+        gz = z0 - outer
+        while gz <= z1 + outer:
+            px = gx + rng.uniform(-0.35, 0.35) * spacing
+            pz = gz + rng.uniform(-0.35, 0.35) * spacing
+            d = min(px - x0, x1 - px, pz - z0, z1 - pz)      # 경계 안쪽으로의 거리 (밖이면 음수)
+            if -outer <= d <= inner and not any(r[0] <= px <= r[2] and r[1] <= pz <= r[3] for r in keep_out):
+                rel = rng.choice(FOREST)
+                insts.append(scene.make({"model": rel, "pos": [px, 0, pz], "rotY": rng.uniform(0, 360),
+                                         "scale": fit(scene, rel, rng.uniform(3.2, 4.6))}))
+            gz += spacing
+        gx += spacing
+    return insts
+
+
 def build_fence(scene, rect, gate=None, rel="nature-kit/fence_simple.glb"):
     """울타리 사각형 rect = [x0, z0, x1, z1]을 따라 울타리 조각을 세운다.
     gate = [x_a, x_b]: 남쪽 변에서 비워 둘 문 자리. -> (인스턴스들, 충돌들)"""

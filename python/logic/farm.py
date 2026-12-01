@@ -78,13 +78,14 @@ class Farm:
         kinds = [(WILD_GRASS, w.get("grass", 0)), (WILD_ROCK, w.get("rock", 0)), (WILD_TREE, w.get("tree", 0))]
         total = sum(p for _, p in kinds)
         no_tree = cfg.get("noTreeNear", [])
+        within = cfg.get("within")                         # 칸을 둘 범위 (숲 띠 안쪽)
         rng = random.Random(cfg.get("seed", 7))
         self.grid, self.tiles = {}, []
         for j in range(self.rows):
             for i in range(self.cols):
                 x0, z0 = self.ox + i * self.size, self.oz + j * self.size
                 cx, cz = x0 + self.size / 2, z0 + self.size / 2
-                if any(inside(r, cx, cz) for r in exclude):
+                if (within and not inside(within, cx, cz)) or any(inside(r, cx, cz) for r in exclude):
                     continue
                 if plots and inside(plots, cx, cz):
                     state, fenced = CLEARED, True

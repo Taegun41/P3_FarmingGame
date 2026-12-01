@@ -3,15 +3,41 @@
   "ground": { "size": 1000, "color": "#7cb85a" },
   "areas": {
     "village": { "center": [0, 0],   "half": [78, 78] },
-    "farm":    { "center": [400, 0], "half": [50, 50] }
+    "farm":    { "center": [400, 0], "half": [50, 50], "fog": 0.009, "margin": 170,
+                 "mountains": { "rIn": 110, "rOut": 160, "height": [15, 35], "gap": 50, "gapDir": 90,
+                                "color": "#5f7f6a" } }
   },
-  "busStops": { "village": [62, 20], "farm": [400, 40] },
-  "player": { "model": "mini-characters/character-male-a.glb", "pos": [400, 0, 30], "rotY": 180 },
-  "dog": { "model": "cube-pets/animal-dog.glb", "pos": [403, 0, 30], "home": [403, 0, 30], "wanderRadius": 4 },
+  "busStops": { "village": [62, 20], "farm": [444, 15] },
+  "farm": {
+    "origin": [348, -52], "tile": 4, "cols": 26, "rows": 26,
+    "plots": [388, -24, 412, -8],
+    "fence": [384, -36, 416, -4], "gate": [397, 403],
+    "lake":  [352, 18, 384, 48],
+    "exclude": [[412, 8, 452, 20]],
+    "wild": { "grass": 0.55, "rock": 0.30, "tree": 0.15 },
+    "noTreeNear": [[400, -2, 7], [444, 15, 8]],
+    "seed": 7
+  },
+  "player": { "model": "mini-characters/character-male-a.glb", "pos": [400, 0, -6], "rotY": 180 },
+  "dog": { "model": "cube-pets/animal-dog.glb", "pos": [403, 0, -6], "home": [403, 0, -6], "wanderRadius": 3 },
   "props": [
     { "model": "city-kit-commercial/detail-awning.glb", "pos": [62, 0, 18], "rotY": 0 },
     { "model": "car-kit/van.glb", "pos": [66, 0, 20], "rotY": 0 },
-    { "model": "city-kit-commercial/detail-awning.glb", "pos": [400, 0, 38], "rotY": 0 },
-    { "model": "car-kit/van.glb", "pos": [404, 0, 40], "rotY": 0 }
+
+    { "model": "city-kit-suburban/building-type-o.glb", "pos": [400, 0, -30], "rotY": 0 },
+    { "model": "city-kit-commercial/detail-awning.glb", "pos": [444, 0, 10.5], "rotY": 0 },
+    { "model": "car-kit/van.glb", "pos": [449, 0, 15], "rotY": 90 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [420, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [428, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [436, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [444, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [452, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [460, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [468, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [476, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [484, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [492, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [500, -0.08, 15], "rotY": 0 },
+    { "model": "city-kit-roads/road-straight.glb", "pos": [508, -0.08, 15], "rotY": 0 }
   ]
 }

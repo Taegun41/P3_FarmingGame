@@ -53,6 +53,8 @@ uniform vec3 u_sun_dir, u_sun_color, u_sky, u_ground, u_eye, u_fog;
 uniform float u_fog_density;
 uniform vec3 u_highlight;      // selection glow color, zero when not selected
 uniform bool u_toon;           // P3: toon shading (F5)
+uniform float u_cutoff;        // P3: alpha mask, 0 = opaque material
+uniform bool u_double;         // P3: two-sided material (leaves)
 out vec4 frag;
 
 float shadow_factor(vec3 n) {
@@ -69,8 +71,10 @@ float shadow_factor(vec3 n) {
 
 void main() {
     vec4 tex = texture(u_tex, v_uv);
+    if (tex.a * u_color.a < u_cutoff) discard;              // P3: cut out the transparent part of a leaf
     vec3 albedo = pow(tex.rgb, vec3(2.2)) * u_color.rgb;   // sRGB texture -> linear
     vec3 n = normalize(v_normal);
+    if (u_double && !gl_FrontFacing) n = -n;                // P3: back of a two-sided leaf faces us
     vec3 l = -u_sun_dir;
     vec3 v = normalize(u_eye - v_world);
     vec3 h = normalize(l + v);
@@ -96,7 +100,12 @@ void main() {
 
 DEPTH_FS = """
 #version 330 core
-void main() {}
+in vec2 v_uv;
+uniform sampler2D u_tex;
+uniform float u_cutoff;        // P3: leaves cast leaf-shaped shadows, not squares
+void main() {
+    if (u_cutoff > 0.0 && texture(u_tex, v_uv).a < u_cutoff) discard;
+}
 """
 
 LINE_VS = """
@@ -244,7 +253,8 @@ class Renderer:
                 glBindVertexArray(0)
                 mat = model.materials[pr.material]
                 pr.gpu = {"vao": vao, "count": len(pr.indices), "tex": self.texture(mat["image"]),
-                          "color": mat["color"]}
+                          "color": mat["color"], "cutoff": float(mat.get("cutoff", 0.0)),
+                          "double": bool(mat.get("double", False))}
 
     def _make_shadow_map(self):
         self.shadow_tex = glGenTextures(1)
@@ -294,12 +304,19 @@ class Renderer:
                     prog.mat4("u_model", base @ world[i])
                 for pr in m.meshes[node["mesh"]]:
                     g = pr.gpu
+                    glBindTexture(GL_TEXTURE_2D, g["tex"])          # P3: the depth pass needs it for cut-outs
+                    prog.f("u_cutoff", g["cutoff"])
                     if prog is self.main:
-                        glBindTexture(GL_TEXTURE_2D, g["tex"])
                         prog.vec4("u_color", g["color"])
+                        prog.i("u_double", g["double"])
+                        if g["double"]:                             # P3: draw both sides of leaves
+                            glDisable(GL_CULL_FACE)
+                        else:
+                            glEnable(GL_CULL_FACE)
                     glBindVertexArray(g["vao"])
                     glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
         glBindVertexArray(0)
+        glEnable(GL_CULL_FACE)
 
     def render(self, instances, view, proj, eye, shadow_center, selected=None, shadow_instances=None):
         """shadow_instances (P3): what the sun camera draws, culled to its own box; default = instances."""
@@ -313,6 +330,8 @@ class Renderer:
         glPolygonOffset(2.0, 4.0)
         p = self.depth
         glUseProgram(p.id)
+        p.i("u_tex", 0)                         # P3: cut-out leaves in the shadow map
+        glActiveTexture(GL_TEXTURE0)
         p.mat4("u_view", light_vp)
         p.mat4("u_proj", np.eye(4))
         p.mat4("u_light_vp", np.eye(4))

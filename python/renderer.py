@@ -52,6 +52,7 @@ uniform vec4 u_color;
 uniform vec3 u_sun_dir, u_sun_color, u_sky, u_ground, u_eye, u_fog;
 uniform float u_fog_density;
 uniform vec3 u_highlight;      // selection glow color, zero when not selected
+uniform bool u_toon;           // P3: toon shading (F5)
 out vec4 frag;
 
 float shadow_factor(vec3 n) {
@@ -74,9 +75,15 @@ void main() {
     vec3 v = normalize(u_eye - v_world);
     vec3 h = normalize(l + v);
     float sh = shadow_factor(n);
-    vec3 ambient = mix(u_ground, u_sky, n.y * 0.5 + 0.5) * albedo;
-    vec3 diffuse = max(dot(n, l), 0.0) * u_sun_color * albedo;
+    float nl = max(dot(n, l), 0.0);
     vec3 spec = pow(max(dot(n, h), 0.0), 48.0) * 0.12 * u_sun_color;
+    if (u_toon) {                              // P3: same Blinn-Phong terms, cut into steps
+        nl = floor(nl * 3.0 + 0.5) / 3.0;      // diffuse: 3 bands
+        sh = sh > 0.5 ? 1.0 : 0.0;             // shadow: in or out
+        spec = step(0.97, max(dot(n, h), 0.0)) * 0.25 * u_sun_color;   // a small hard highlight
+    }
+    vec3 ambient = mix(u_ground, u_sky, n.y * 0.5 + 0.5) * albedo;
+    vec3 diffuse = nl * u_sun_color * albedo;
     vec3 c = ambient + sh * (diffuse + spec);
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.0);       // bright edges facing away from us
     c += u_highlight * (0.25 + 1.5 * rim);
@@ -173,6 +180,9 @@ class Renderer:
         self.ground_ambient = np.array([0.30, 0.27, 0.22])
         self.fog = np.array([0.72, 0.84, 0.97])
         self.fog_density = 0.012
+        self.toon = False                       # P3: toon shading
+        self.target_fbo = 0                     # P3: where the main pass draws (0 = window)
+        self.target_size = (width, height)
 
     def set_environment(self, sun):
         d = np.array(sun.get("direction", self.sun_dir), float)
@@ -309,11 +319,11 @@ class Renderer:
         self._draw_instances(p, instances if shadow_instances is None else shadow_instances)
         glDisable(GL_POLYGON_OFFSET_FILL)
         glEnable(GL_CULL_FACE)
-        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+        glBindFramebuffer(GL_FRAMEBUFFER, self.target_fbo)   # P3: window or the pixel-art framebuffer
         self.light_vp = light_vp          # the minimap reuses this frame's shadow map
 
         # 2) main pass
-        glViewport(0, 0, self.width, self.height)
+        glViewport(0, 0, *self.target_size)
         glClearColor(*self.fog, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         self._scene_pass(instances, view, proj, eye, self.fog_density, selected)
@@ -332,6 +342,7 @@ class Renderer:
         p.vec3("u_eye", eye)
         p.vec3("u_fog", self.fog ** 2.2)
         p.f("u_fog_density", fog_density)
+        p.i("u_toon", self.toon)
         p.i("u_tex", 0)
         p.i("u_shadow", 1)
         glActiveTexture(GL_TEXTURE1)

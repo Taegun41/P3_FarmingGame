@@ -62,7 +62,9 @@ class FarmView:
                 self._put(out, rng.choice(SMALL), cx - jx * 2, cz - jz * 2 + s * 0.25, s * rng.uniform(0.25, 0.35),
                           rng.uniform(0, 360))
         elif tile.state == "wild_rock":                    # 바위 하나 + 자갈 하나
-            self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75), rng.uniform(0, 360))
+            shrink = 0.7 ** tile.progress                  # 한 번 친 바위는 작아져 진행이 보임
+            self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75) * shrink,
+                      rng.uniform(0, 360))
             self._put(out, rng.choice(PEBBLES), cx - jx * 2 + s * 0.3, cz - jz * 2, s * rng.uniform(0.12, 0.18),
                       rng.uniform(0, 360))
         elif tile.state == "wild_tree":

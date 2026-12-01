@@ -1,8 +1,8 @@
 """농장 칸: 야생 땅을 도구로 정리하고 경작해서 모를 심는다 (P3).
 
 칸 상태:
-    wild_grass --낫(1)----> cleared --괭이(1)--> tilled --볍씨(1)--> planted
-    wild_rock  --곡괭이(2)--^
+    wild_grass --낫(1)--------------> cleared --괭이(1)--> tilled --볍씨(1)--> planted
+    wild_rock  --곡괭이(1) x 2번 친다--^
     wild_tree  (지금은 벨 수 없음. 도끼와 그늘 제거는 Should)
 
 농장 구역 전체를 4 m 격자로 덮고, 제외 영역(호수, 도로, 울타리 안 마당)에는 칸이 없다.
@@ -21,12 +21,13 @@ TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed"
 TOOL_NAME = dict(TOOLS)
 TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
 
-# 칸 상태 -> (필요한 도구, 다음 상태, 행동력, 동작 이름)
+# 칸 상태 -> (필요한 도구, 다음 상태, 한 번에 드는 행동력, 동작 이름, 쳐야 하는 횟수)
+# 심는 방식·횟수·비용을 바꾸려면 이 표만 고치면 된다(동작·소리 연출은 main.py가 따로 맡음).
 ACTIONS = {
-    WILD_GRASS: ("sickle", CLEARED, 1, "풀 베기"),
-    WILD_ROCK: ("pickaxe", CLEARED, 2, "돌 깨기"),
-    CLEARED: ("hoe", TILLED, 1, "땅 갈기"),
-    TILLED: ("seed", PLANTED, 1, "모 심기"),
+    WILD_GRASS: ("sickle", CLEARED, 1, "풀 베기", 1),
+    WILD_ROCK: ("pickaxe", CLEARED, 1, "돌 깨기", 2),
+    CLEARED: ("hoe", TILLED, 1, "땅 갈기", 1),
+    TILLED: ("seed", PLANTED, 1, "모 심기", 1),
 }
 
 STATE_NAME = {WILD_GRASS: "풀숲", WILD_ROCK: "돌밭", WILD_TREE: "나무", CLEARED: "정리된 땅",
@@ -50,6 +51,7 @@ class Tile:
         self.state = state
         self.x0, self.z0, self.size = x0, z0, size
         self.fenced = fenced               # 울타리 안 (야생 동물로부터 안전)
+        self.progress = 0                  # 여러 번 쳐야 하는 칸에서 지금까지 친 횟수
 
     @property
     def center(self):
@@ -124,23 +126,27 @@ class Farm:
             return False, "나무: 지금은 벨 수 없어요 (도끼는 추후)"
         if tile.state not in ACTIONS:
             return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
-        need, _, cost, verb = ACTIONS[tile.state]
+        need, _, cost, verb, hits = ACTIONS[tile.state]
         if tool != need:
             name = TOOL_NAME[need]
             return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"
         if self.ap < cost:
             return False, f"행동력이 부족해요 ({verb}에 {cost} 필요, F9: 디버그 회복)"
-        return True, f"E: {verb} (행동력 {cost})"
+        step = f" {tile.progress + 1}/{hits}번째" if hits > 1 else ""
+        return True, f"E: {verb}{step} (행동력 {cost})"
 
     def act(self, tile, tool):
-        """행동을 실행하고 (성공 여부, 메시지)를 돌려준다."""
+        """도구로 한 번 친다. (성공 여부, 메시지, 상태가 바뀌었나)를 돌려준다."""
         ok, text = self.check(tile, tool)
         if not ok:
-            return False, text
-        _, nxt, cost, verb = ACTIONS[tile.state]
-        tile.state = nxt
+            return False, text, False
+        _, nxt, cost, verb, hits = ACTIONS[tile.state]
         self.ap -= cost
-        return True, f"{verb} 완료! 남은 행동력 {self.ap}"
+        tile.progress += 1
+        if tile.progress < hits:
+            return True, f"{verb} {tile.progress}/{hits}! 남은 행동력 {self.ap}", False
+        tile.state, tile.progress = nxt, 0
+        return True, f"{verb} 완료! 남은 행동력 {self.ap}", True
 
     def refill(self):
         self.ap = self.AP_MAX

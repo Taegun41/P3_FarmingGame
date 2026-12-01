@@ -22,7 +22,7 @@ import numpy as np
 import pygame
 from OpenGL.GL import GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
 
-from actors import Dog, Player
+from actors import Dog, Player, heading_of
 from camera import FollowCamera
 from minimap import RANGE, Minimap
 from minimap import SIZE as MAP_SIZE
@@ -178,6 +178,7 @@ class Game:
         self.tool = 0                            # index into TOOLS (hotbar slot)
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
+        self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
         self.month, self.money = 3, 1_000_000    # placeholders until the turn and economy steps
         self.hud = Hud(W, H)
         self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
@@ -234,13 +235,51 @@ class Game:
         if self.near_stop():
             self.bus_t, self.bus_moved = 0.0, False
         elif self.target_tile is not None:
-            ok, msg = self.farm.act(self.target_tile, TOOLS[self.tool][0])
-            if ok:
-                self.farm_view.refresh(self.target_tile)
-                self.player.wave(toward=np.array([self.target_tile.center[0], 0.0, self.target_tile.center[1]]))
-            self.say(msg)
+            self.start_swing(self.target_tile, TOOLS[self.tool][0])
         else:
             self.player.wave()
+
+    # -- tool swing (P3): one E press = one swing, the tile changes when the tool lands -------
+    # tool -> (character clip, sound role). Planting rules live in logic/farm.py (ACTIONS);
+    # this part is only the motion and sound, so either can change without the other.
+    SWING = {"sickle": ("attack-melee-right", "tool_sickle"), "pickaxe": ("attack-melee-right", "tool_pickaxe"),
+             "hoe": ("attack-melee-right", "tool_hoe"), "seed": ("pick-up", "tool_seed")}
+    SWING_TIME = 0.5        # s, the player stands still this long
+    HIT_TIME = 0.25         # s, when the tool lands
+
+    def start_swing(self, tile, tool):
+        ok, msg = self.farm.check(tile, tool)
+        if not ok:
+            self.say(msg)
+            return
+        if self.swing is not None:
+            return
+        self.swing = {"t": 0.0, "tile": tile, "tool": tool, "done": False}
+        p = self.player
+        c = np.array([tile.center[0], 0.0, tile.center[1]])
+        p.inst.heading = heading_of(c - p.pos)                # face the tile
+        p.look_at = None
+        clip = self.SWING[tool][0]
+        if p.anim.has(clip):
+            p.anim.play(clip, fade=0.05, loop=False, restart=True)
+            p.emote = self.SWING_TIME
+        self.walk_target = None
+
+    def update_swing(self, dt):
+        s = self.swing
+        if s is None:
+            return
+        s["t"] += dt
+        if not s["done"] and s["t"] >= self.HIT_TIME:
+            s["done"] = True
+            tile = s["tile"]
+            ok, msg, _ = self.farm.act(tile, s["tool"])
+            if ok:
+                self.farm_view.refresh(tile)                  # also shows a rock getting smaller
+                self.sound.play(self.SWING[s["tool"]][1], (tile.center[0], 0.3, tile.center[1]))
+            self.say(msg)
+        if s["t"] >= self.SWING_TIME:
+            self.swing = None
 
     def say(self, msg, seconds=1.8):
         self.message, self.message_t = msg, seconds
@@ -333,12 +372,13 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
-        if self.bus_t is not None:                    # P3: riding the bus, no walking
+        if self.bus_t is not None or self.swing is not None:   # P3: riding the bus or swinging a tool
             move = move * 0
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
         self.update_bus(dt)
+        self.update_swing(dt)
         ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
         if ex and self.bus_t is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus

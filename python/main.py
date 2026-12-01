@@ -35,6 +35,7 @@ from rendering.culling import cull
 from rendering.farm_view import FarmView, build_fence
 from rendering.hud import Hud
 from rendering.mountains import MountainRing
+from rendering.pixelate import PixelPass
 from rendering.water import make_lake
 
 W, H = 1280, 720
@@ -161,6 +162,9 @@ class Game:
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
         self.fps = 0.0
+        self.pixel = PixelPass(W, H, scale=4)    # P3: pixel-art post-process (F4), from P2 pixel.js
+        self.pixel_on = True
+        self.renderer.toon = True                # P3: toon shading (F5)
 
     # -- areas and bus (P3) ------------------------------------------------
     BUS_RADIUS = 3.0        # m, how close to the stop the player must be
@@ -343,6 +347,8 @@ class Game:
         else:
             visible_main = visible
         self.counts = (len(visible_main), len(shadow), len(visible))
+        if self.pixel_on:                             # P3: the main pass goes to a small framebuffer
+            self.pixel.begin(self.renderer)
         self.renderer.render(visible_main, view, proj, self.cam.eye, self.player.pos, self.selected,
                              shadow_instances=shadow)
         if self.show_boxes:
@@ -356,7 +362,9 @@ class Game:
             x0, z0, x1, z1 = t.bounds()
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
-        self.minimap.draw(self)                       # minimap
+        if self.pixel_on:                             # P3: scale up with colour steps and outlines
+            self.pixel.end(self.renderer)
+        self.minimap.draw(self)                       # minimap (full resolution, after the post-process)
         self.draw_hud(view, proj)                     # P3: 2D HUD, drawn last on top
 
     def world_to_screen(self, p, view, proj):
@@ -401,7 +409,8 @@ class Game:
         main_n, shadow_n, total = self.counts
         h.text(f"{self.fps:.0f} fps   그리기 {main_n}/{total}, 그림자 {shadow_n}   컬링 {'켬' if self.culling else '끔'} (F3)",
                18, H - 56, 14, (1, 1, 1, 0.75))
-        h.text("F2: 디버그 표시 끄기", 18, H - 76, 14, (1, 1, 1, 0.6))
+        h.text(f"픽셀 {'켬' if self.pixel_on else '끔'} (F4)   툰 {'켬' if self.renderer.toon else '끔'} (F5)"
+               f"   F2: 디버그 표시 끄기", 18, H - 76, 14, (1, 1, 1, 0.6))
 
     def draw_hud(self, view, proj):
         """P3: status panel (top left), hotbar (bottom), hint and message."""
@@ -537,6 +546,10 @@ def main():
                     game.debug_overlay = not game.debug_overlay
                 elif e.key == pygame.K_F3:                    # P3: culling on/off (compare fps)
                     game.culling = not game.culling
+                elif e.key == pygame.K_F4:                    # P3: pixel-art post-process on/off
+                    game.pixel_on = not game.pixel_on
+                elif e.key == pygame.K_F5:                    # P3: toon shading on/off
+                    game.renderer.toon = not game.renderer.toon
                 elif e.key == pygame.K_F9 and game.farm:      # P3 debug: refill action points
                     game.farm.refill()
                     game.say("디버그: 행동력 회복")

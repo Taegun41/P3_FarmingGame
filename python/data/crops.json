@@ -1,0 +1,30 @@
+{
+  "_comment": "벼 수치 (Project 2 config.js 계승). 확률은 그대로, 모양 길이는 P2의 픽셀 값에 scale(m/px)을 곱해 미터로 쓴다. 비옥도 자리에 일조량(0~1)이 들어간다.",
+  "rice": {
+    "prob": {
+      "pestBase": 0.22, "pestPrepared": 0.04,
+      "sickToEmpty": 2, "emptyChance": 0.7, "lowSunEmpty": 0.5,
+      "rainChance": 0.7, "lodgeBase": 0.55, "lodgePrepared": 0.08
+    },
+    "hills": 3,
+    "shape": {
+      "scale": 0.0045,
+      "widthBoost": 2.5,
+      "tillers":  { "max": 6, "tilt": [0.10, 0.40], "baseGap": 1.6 },
+      "stem":     { "segLen": 34, "randRange": [0.85, 1.15], "width": 2.6, "taper": 0.25, "minWidth": 0.8,
+                    "baseGravity": 0.015, "gravity": 0.02, "upperBend": 0.6, "outward": 0.01, "lodgeBend": 0.35,
+                    "color": [95, 150, 55], "colorRipe": [175, 160, 80], "ripeMix": 0.6, "oddShade": 0.85 },
+      "leaf":     { "length": 80, "randRange": [0.7, 1.1], "width": 2.4, "endWidth": 0.6, "startAngle": 0.3,
+                    "gravity": 0.07, "outAngle": 0.015, "maxNode": 3, "chance": 0.75,
+                    "color": [90, 140, 50], "colorRipe": [130, 150, 70], "ripeMix": 0.4,
+                    "sickColor": [185, 160, 70], "sickMix": 0.85, "sickDroop": 0.12 },
+      "panicle":  { "axisNodes": 7, "segLen": 10, "axisWidth": 1.2, "baseGravity": 0.06, "gravity": 0.05,
+                    "outAngle": 0.03, "outAngleRipe": 0.02, "emptyWeight": 0.15, "branchAngle": 0.6,
+                    "branchClose": 0.3, "branchSeg": 5, "branchWidth": 0.8, "branchNodes": [3, 6],
+                    "branchTaper": 0.45, "branchGravity": 1.2 },
+      "grain":    { "size": [1.8, 3.4], "pairGap": 2.2, "emptySize": 0.7, "boost": 1.6,
+                    "color": [165, 200, 90], "colorRipe": [232, 178, 48],
+                    "emptyColor": [222, 216, 186], "lodgedColor": [150, 120, 70] }
+    }
+  }
+}

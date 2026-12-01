@@ -291,7 +291,8 @@ class Renderer:
                     glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
         glBindVertexArray(0)
 
-    def render(self, instances, view, proj, eye, shadow_center, selected=None):
+    def render(self, instances, view, proj, eye, shadow_center, selected=None, shadow_instances=None):
+        """shadow_instances (P3): what the sun camera draws, culled to its own box; default = instances."""
         light_vp = self.light_view_proj(shadow_center)
         # 1) shadow pass: depth from the sun
         glBindFramebuffer(GL_FRAMEBUFFER, self.shadow_fbo)
@@ -305,7 +306,7 @@ class Renderer:
         p.mat4("u_view", light_vp)
         p.mat4("u_proj", np.eye(4))
         p.mat4("u_light_vp", np.eye(4))
-        self._draw_instances(p, instances)
+        self._draw_instances(p, instances if shadow_instances is None else shadow_instances)
         glDisable(GL_POLYGON_OFFSET_FILL)
         glEnable(GL_CULL_FACE)
         glBindFramebuffer(GL_FRAMEBUFFER, 0)

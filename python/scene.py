@@ -56,11 +56,14 @@ class Instance:
     def aabb(self):
         """World-space axis-aligned box from the rest-pose bounds.
         A starting point for collision, picking, or a BVH (W10, W11)."""
-        lo, hi = self.model.bounds
-        corners = np.array([[x, y, z, 1] for x in (lo[0], hi[0])
-                            for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-        w = (corners @ self.matrix().T)[:, :3]
-        return w.min(0), w.max(0)
+        key = (*self.pos, self.heading, self.scale)
+        if key != getattr(self, "_aabb_key", None):   # P3: cache, recompute only after a move
+            lo, hi = self.model.bounds
+            corners = np.array([[x, y, z, 1] for x in (lo[0], hi[0])
+                                for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            w = (corners @ self.matrix().T)[:, :3]
+            self._aabb_key, self._aabb = key, (w.min(0), w.max(0))
+        return self._aabb
 
 
 class PlaneModel(gltf.Model):

@@ -114,6 +114,12 @@ class Scene:
         path = path or os.path.join(ROOT, os.environ.get("CG_SCENE", "scene.json"))
         with open(path, encoding="utf-8") as f:
             self.data = json.load(f)
+        if "include" in self.data:   # P3: lay another scene underneath and add to it (farm.json -> scene.json)
+            with open(os.path.join(ROOT, self.data["include"]), encoding="utf-8") as f:
+                base = json.load(f)
+            base["props"] = base.get("props", []) + self.data.get("props", [])
+            base.update({k: v for k, v in self.data.items() if k not in ("include", "props")})
+            self.data = base
         self.kit_scale = self.data.get("kitScale", {})
         self.props = [self.make(p) for p in self.data["props"]]
         # ground-plane colliders for walking and for the ball (see physics.py)

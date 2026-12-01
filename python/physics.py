@@ -10,14 +10,16 @@ import math
 import numpy as np
 
 # models that never block anyone (flat or tiny)
-SKIP = ("flower", "grass", "plant", "mushroom", "path", "driveway", "ground", "lily", "crop", "road", "tile")
+SKIP = ("flower", "grass", "plant", "mushroom", "path", "driveway", "ground", "lily", "crop", "road", "tile",
+        "bush", "fern", "clover", "petal", "pebble")   # P3: Quaternius plants and small stones
 # models where only a thin trunk or pole at the model origin blocks: (name part, radius in m)
-POLES = (("tree", 0.35), ("light", 0.2), ("sign", 0.15), ("parasol", 0.15), ("pole", 0.2))
+POLES = (("tree", 0.35), ("pine", 0.35), ("light", 0.2), ("sign", 0.15), ("parasol", 0.15), ("pole", 0.2))
 
 
 def make_collider(name, lo, hi, pos):
     """Pick a collider shape from the model name, its world AABB and its position."""
     height = hi[1] - lo[1]
+    name = name.lower()                        # P3: Quaternius names are capitalised (CommonTree, Flower)
     if any(k in name for k in SKIP) or height < 0.4:
         return None
     for part, r in POLES:                      # wide canopy or arm, only the pole blocks

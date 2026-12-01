@@ -32,7 +32,7 @@ from scene import Instance, Scene, SphereModel
 from sound import Sound
 from logic.farm import TOOLS, Farm
 from rendering.culling import cull
-from rendering.farm_view import FarmView, build_fence
+from rendering.farm_view import FarmView, build_fence, build_forest
 from rendering.hud import Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
@@ -107,6 +107,13 @@ class Game:
 
         self.cam = FollowCamera(yaw=math.radians(d.get("camera", {}).get("yaw", 0)))
         self.cam.target = self.player.pos + (0, 1.4, 0)
+        cc = d.get("camera", {})                  # P3: Stardew-like fixed top-down view (farm.json "camera")
+        self.cam_fixed = bool(cc.get("fixed"))
+        self.zoom_range = tuple(cc.get("zoom", (3.0, 30.0)))
+        if self.cam_fixed:
+            self.cam.pitch = math.radians(cc.get("pitch", 55))
+            self.cam.dist = cc.get("dist", 16)
+            self.cam.fovy = cc.get("fov", 35)    # narrow view: less perspective, no horizon on screen
         self.selected = None        # picked Instance
         self.walk_target = None     # click-to-move goal on the ground
         self.stuck = 0.0
@@ -141,6 +148,12 @@ class Game:
                 lake, col = make_lake(fc["lake"])
                 extra.append(lake)
                 scene.colliders.append(col)
+        # P3: a dense forest belt along an area's edge, so the walkable limit is something you can see
+        for a in (self.areas or {}).values():
+            fo = a.get("forest")
+            if fo:
+                extra += build_forest(scene, a["center"], a["half"], fo.get("inner", 5), fo.get("outer", 7),
+                                      fo.get("spacing", 4.0), fo.get("keepOut", ()))
         # P3: distant scenery per area (a ring of low mountains around the farm), one mesh each
         for a in (self.areas or {}).values():
             m = a.get("mountains")
@@ -226,10 +239,11 @@ class Game:
     def teleport_to(self, area):
         """Move the player, the dog and the ball next to the bus stop of another area."""
         sx, sz = self.bus_stops[area]
-        self.player.pos[:] = (sx, 0.0, sz + 2.0)
+        ax, az = (self.areas.get(area) or {}).get("arrive", (sx, sz + 2.0))   # P3: arrive off the exit zone
+        self.player.pos[:] = (ax, 0.0, az)
         self.walk_target, self.selected = None, None
         dog = self.dog
-        dog.inst.pos[:] = (sx + 1.2, 0.0, sz + 2.5)
+        dog.inst.pos[:] = (ax + 1.2, 0.0, az + 0.5)
         dog.home = dog.inst.pos.copy()           # wander here, do not walk back to the old area
         dog.goal, dog.ball, dog.greeted = None, None, True
         dog.set_state("FOLLOW")
@@ -313,6 +327,9 @@ class Game:
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
         self.update_bus(dt)
+        ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
+        if ex and self.bus_t is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
+            self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
         self.target_tile = None
         if self.farm and self.bus_t is None and self.area in (None, "farm"):
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
@@ -562,7 +579,8 @@ def main():
             elif e.type == pygame.MOUSEMOTION and e.buttons[0]:
                 dragged += abs(e.rel[0]) + abs(e.rel[1])
                 if dragged >= CLICK_PIXELS:
-                    cam.rotate(*e.rel)
+                    if not game.cam_fixed:                     # P3: fixed top-down view does not turn
+                        cam.rotate(*e.rel)
             elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
                 if press is not None and dragged < CLICK_PIXELS:
                     game.click(*e.pos)
@@ -570,6 +588,7 @@ def main():
             elif e.type == pygame.MOUSEWHEEL:
                 if pygame.key.get_mods() & pygame.KMOD_CTRL:   # P3: Ctrl + wheel zooms
                     cam.zoom(e.y)
+                    cam.dist = min(max(cam.dist, game.zoom_range[0]), game.zoom_range[1])   # P3: keep it close
                 else:                                          # P3: wheel changes the tool
                     game.select_tool(game.tool - e.y)
 

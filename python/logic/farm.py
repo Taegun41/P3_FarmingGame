@@ -117,6 +117,7 @@ class Farm:
         self.inventory = inventory
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
         self.months = 0            # 지난 달 수 (사건 날짜의 난수 씨앗)
+        self.force_events = False  # 시험용: 폭우·병충해·참새가 매달 온다 (main.py가 CG_EVENTS=all이면 켬)
         self.events = []           # 지난 한 달의 사건: [{"day": 1~10, "kind": "rain"|"pest", "tiles": [번호]}]
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
@@ -184,7 +185,7 @@ class Farm:
     def refill(self):
         self.ap = self.AP_MAX
 
-    EVENT_DAYS = {"pest": (2, 5), "rain": (4, 7), "bird": (7, 9)}     # 타임랩스 10일 중 사건이 보일 날
+    EVENT_DAYS = {"pest": (2, 4), "rain": (3, 6), "bird": (5, 7)}  # 타임랩스 10일 중 사건 날 (연출 약 3일이 10일 안에 끝나게)
 
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
@@ -196,6 +197,8 @@ class Farm:
         rain = rng.random() < p.get("rainChance", 0.35)      # 이번 달 날씨: 농장 전체가 같이 겪는다
         pest = rng.random() < p.get("pestChance", 0.35)      # 이번 달 병충해가 돌았나
         bird = rng.random() < p.get("birdChance", 0.3)       # 이번 달 참새 떼가 왔나 (이삭이 있는 칸만 피해)
+        if self.force_events:
+            rain = pest = bird = True
         changed, hit = [], {"rain": [], "pest": [], "bird": []}
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
@@ -210,6 +213,8 @@ class Farm:
                 if t.crop.stage >= RIPE_STAGE:
                     t.state = RIPE
                 changed.append(t)
+        if self.force_events and changed:                    # 시험용: 이삭이 없는 달에도 참새 연출을 본다
+            hit["bird"] = hit["bird"] or [t.number for t in changed]
         self.events = sorted(({"day": rng.randint(*self.EVENT_DAYS[k]), "kind": k, "tiles": v}
                               for k, v in hit.items() if v), key=lambda e: e["day"])
         return changed

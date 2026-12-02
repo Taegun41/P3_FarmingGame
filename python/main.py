@@ -44,6 +44,8 @@ from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
 from rendering.sky import Sky
 from rendering.sunlight import SunlightMeter
+from rendering.critters import Swarm
+from rendering.rain import Rain
 from rendering.water import make_lake
 
 W, H = 1280, 720
@@ -207,6 +209,11 @@ class Game:
         self.sky = Sky(self.renderer)            # P3: day and night light for the time-lapse
         self.house = d.get("house")              # P3: {"door": [x, z], "reach": m}, E there = sleep a month
         self.sleep = None                        # P3: time-lapse in progress (see start_sleep)
+        self.swarm = Swarm(scene, self.renderer)  # P3: caterpillars and sparrows on event days
+        self.rain = Rain()                       # P3: heavy rain particles
+        if self.farm and os.environ.get("CG_EVENTS") == "all":
+            self.farm.force_events = True        # test: rain, pests and sparrows every month
+            print("CG_EVENTS=all: rain, pests and sparrows every month (test)")
         self.economy = Economy(1_000_000)        # P3: money (debt and interest come later)
         self.hud = Hud(W, H)
         self.shop_open = False                   # P3: merchant window (E at the merchant)
@@ -380,16 +387,20 @@ class Game:
             total = self.DAYS * self.DAY
             T = min(s["t"], total)
             d, u = divmod(T / self.DAY, 1.0)
-            self.sky.apply(timelapse_hour(u))
             self.cam.yaw += 0.03 * dt * fast             # a slow turn around the paddies
             grown = d + (max(0.0, (u - 0.75) / 0.25) if d < self.DAYS else 0.0)   # rice grows at night
             k = self.GROW_FROM + (1 - self.GROW_FROM) * min(1.0, grown / self.DAYS)
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, k)
+            day = T / self.DAY
             for i, e in enumerate(s["events"]):          # show the month's events on their day
                 if i not in s["fired"] and d + 1 >= e["day"]:
                     s["fired"].add(i)
                     self.say(self.event_text(s["month"], e), 2.5)
+                    self.play_event(e, day)
+            self.swarm.update(day, dt * fast)
+            self.rain.update(dt)                         # rain falls at real speed
+            self.sky.apply(timelapse_hour(u), self.rain.intensity(day))
             if s["t"] >= total:
                 s["phase"], s["t"] = "out2", 0.0
             return
@@ -401,6 +412,8 @@ class Game:
             s["phase"], s["t"] = "days", 0.0
         elif s["phase"] == "out2":                       # back to the player's view
             self.sky.reset()
+            self.swarm.clear()
+            self.rain.stop()
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, 1.0)
             c = self.cam
@@ -411,6 +424,16 @@ class Game:
             n = len(s["tiles"])
             self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "") + "행동력 회복", 3.0)
             print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
+
+    def play_event(self, e, day):
+        """Show one event of the month: animals go to the tiles it hit, or it rains over the paddies."""
+        if e["kind"] == "rain":
+            self.rain.start(self.cam.target, day)
+            return
+        by_number = {t.number: t for t in self.farm.tiles}
+        tiles = [by_number[n] for n in e["tiles"] if n in by_number]
+        c = self.cam.target
+        self.swarm.spawn(e["kind"], tiles, day, (c[0], c[2]))
 
     def event_text(self, month, e):
         day = min(MONTH_DAYS, e["day"] * MONTH_DAYS // self.DAYS)
@@ -630,6 +653,7 @@ class Game:
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
         farm_insts = self.farm_view.instances() if self.farm_view else []
+        farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
@@ -654,6 +678,8 @@ class Game:
             x0, z0, x1, z1 = t.bounds()
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
+        if self.sleep is not None and self.sleep["phase"] == "days":   # P3: rain streaks over the paddies
+            self.rain.draw(self.renderer, view, proj, min(self.sleep["t"], self.DAYS * self.DAY) / self.DAY)
         if self.pixel_on:                             # P3: scale up with colour steps and outlines
             self.pixel.end(self.renderer)
         self.minimap.draw(self)                       # minimap (full resolution, after the post-process)

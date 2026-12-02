@@ -7,6 +7,7 @@ Controls
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
   M              mute sound
+  P3: 1-4 / wheel tools, E use / bus / merchant, I inventory, Ctrl+wheel zoom
   Esc            quit
 """
 import json
@@ -201,6 +202,8 @@ class Game:
         self.month = 3                           # placeholder until the turn step
         self.economy = Economy(1_000_000)        # P3: money (debt and interest come later)
         self.hud = Hud(W, H)
+        self.shop_open = False                   # P3: merchant window (E at the merchant)
+        self.inv_open = False                    # P3: inventory window (I)
         self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
@@ -258,17 +261,45 @@ class Game:
         """E key: bus at a stop > merchant > work on the farm tile in front > wave like the starter did."""
         if self.bus_t is not None:
             return
+        if self.shop_open:                       # E again closes the merchant window
+            self.shop_open = False
+            return
         if self.near_stop():
             self.bus_t, self.bus_moved = 0.0, False
         elif self.near_merchant():
             m = self.merchant
             self.player.inst.heading = heading_of(m.pos - self.player.pos)   # face each other
             m.heading = heading_of(self.player.pos - m.pos)
-            self.say(f"{m.name}: 어서 오세요! (상점 창은 다음 단계)")
+            self.walk_target = None
+            self.shop_open = True
+            self.sound.play("select")
         elif self.target_tile is not None:
             self.start_swing(self.target_tile, TOOLS[self.tool][0])
         else:
             self.player.wave()
+
+    # -- merchant and inventory windows (P3) -----------------------------------------------
+    # Buying and selling rules live in logic/economy.py; this part is keys and messages only.
+    def shop_key(self, k):
+        """Number key in the merchant window: 1 sell all rice, 2 buy a pack of seed."""
+        it, inv, eco = self.items["items"], self.inventory, self.economy
+        if k == 0:
+            n, gain = eco.sell_all(inv, it, "rice")
+            self.say(f"벼 {n}개를 팔아 {gain:,}원을 받았어요" if n else "팔 벼가 없어요")
+        elif k == 1:
+            pack = self.items["shop"]["seedPack"]
+            ok, cost = eco.buy(inv, it, "seed", pack)
+            self.say(f"볍씨 {pack}개를 {cost:,}원에 샀어요" if ok else f"돈이 모자라요 ({cost:,}원 필요)")
+        else:
+            return
+        self.sound.play("select")
+
+    def close_panel(self):
+        """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
+        if self.shop_open or self.inv_open:
+            self.shop_open = self.inv_open = False
+            return True
+        return False
 
     # -- tool swing (P3): one E press = one swing, the tile changes when the tool lands -------
     # tool -> (character clip, sound role). Planting rules live in logic/farm.py (ACTIONS);
@@ -403,7 +434,7 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
-        if self.bus_t is not None or self.swing is not None:   # P3: riding the bus or swinging a tool
+        if self.bus_t is not None or self.swing is not None or self.shop_open:   # P3: bus, swing, shop
             move = move * 0
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
@@ -418,7 +449,9 @@ class Game:
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         if self.merchant is not None and self.merchant.animator:
             self.merchant.animator.update(dt)
-        if self.bus_t is None and self.near_stop():
+        if self.shop_open:
+            self.hint = ""
+        elif self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
         elif self.bus_t is None and self.near_merchant():
             self.hint = f"E: {self.merchant.name}과 거래"
@@ -541,14 +574,66 @@ class Game:
                 h.frame(x - 3, y0 - 3, s + 6, s + 6, 3, (1.0, 0.85, 0.2, 1.0))
             h.text(str(k + 1), x + 6, y0 + 3, 14, (1, 1, 1, 0.75))
             h.text(name, x + s / 2, y0 + s / 2 + 4, 18, center=True, middle=True)
+            key = TOOLS[k][0]
+            if key in self.items["items"]:            # P3: seed left, bottom right of the slot
+                c = str(self.inventory.count(key))
+                cw, _ = h.text_size(c, 14)
+                h.text(c, x + s - cw - 5, y0 + s - 19, 14, (1, 0.6, 0.5, 1) if c == "0" else (1, 1, 1, 0.9))
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
             h.text(self.hint, W / 2, y0 - 43, 20, center=True)
+        if self.inv_open:
+            self.draw_inventory()
+        if self.shop_open:
+            self.draw_shop()
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
         h.end()
+
+
+    # P3: windows. Plain rectangles for now; a UI skin later only changes these two functions.
+    PANEL = (0.06, 0.09, 0.07, 0.88)
+    GOLD = (0.98, 0.78, 0.2, 1.0)
+    DIM = (1, 1, 1, 0.35)
+
+    def draw_inventory(self):
+        h = self.hud
+        keys = list(self.items["items"])
+        s, gap = 92, 10
+        w = len(keys) * s + (len(keys) - 1) * gap + 40
+        x, y = (W - w) / 2, 150
+        h.rect(x, y, w, s + 70, self.PANEL)
+        h.frame(x, y, w, s + 70, 2, self.GOLD)
+        h.text("인벤토리   I: 닫기", x + 20, y + 10, 18)
+        for k, key in enumerate(keys):
+            info = self.items["items"][key]
+            sx, sy = x + 20 + k * (s + gap), y + 48
+            n = self.inventory.count(key)
+            h.rect(sx, sy, s, s, (1, 1, 1, 0.08))
+            h.text(info["name"], sx + s / 2, sy + 30, 20, center=True, middle=True,
+                   color=(1, 1, 1, 1) if n else self.DIM)
+            h.text(f"{n}{info.get('unit', '')}", sx + s / 2, sy + 64, 18, center=True, middle=True,
+                   color=self.GOLD if n else self.DIM)
+
+    def draw_shop(self):
+        h = self.hud
+        it, inv, money = self.items["items"], self.inventory, self.economy.money
+        rice, sell = inv.count("rice"), it["rice"]["sell"]
+        pack = self.items["shop"]["seedPack"]
+        cost = pack * it["seed"]["buy"]
+        w, hh = 560, 236
+        x, y = (W - w) / 2, (H - hh) / 2 - 30
+        h.rect(x, y, w, hh, self.PANEL)
+        h.frame(x, y, w, hh, 3, self.GOLD)
+        h.text(self.merchant.name if self.merchant else "상점", x + 24, y + 16, 24, self.GOLD)
+        h.text(f"가진 돈 {money:,}원", x + w - 24 - h.text_size(f"가진 돈 {money:,}원", 18)[0], y + 20, 18)
+        h.text(f"1   벼 전부 팔기    {rice}개 × {sell:,}원 = {rice * sell:,}원",
+               x + 24, y + 72, 20, (1, 1, 1, 1) if rice else self.DIM)
+        h.text(f"2   볍씨 {pack}개 사기    {cost:,}원   (가진 볍씨 {inv.count('seed')}개)",
+               x + 24, y + 112, 20, (1, 1, 1, 1) if money >= cost else self.DIM)
+        h.text("E / Esc: 닫기", x + 24, y + hh - 40, 16, (1, 1, 1, 0.6))
 
 
 class Demo:
@@ -635,8 +720,11 @@ def main():
         sim_t += dt
         game.sound.time = sim_t
         for e in pygame.event.get():
-            if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
+            if e.type == pygame.QUIT:
                 running = False
+            elif e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+                if not game.close_panel():           # P3: Esc closes a window first
+                    running = False
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_b:
                     game.show_boxes = not game.show_boxes
@@ -645,7 +733,12 @@ def main():
                 elif e.key == pygame.K_e:
                     game.interact()                   # P3: bus at a stop, otherwise wave
                 elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar
+                    if game.shop_open:
+                        game.shop_key(e.key - pygame.K_1)     # P3: merchant window choices
+                    else:
+                        game.select_tool(e.key - pygame.K_1)  # P3: hotbar
+                elif e.key == pygame.K_i:                     # P3: inventory window
+                    game.inv_open = not game.inv_open
                 elif e.key == pygame.K_F2:                    # P3 debug overlay
                     game.debug_overlay = not game.debug_overlay
                 elif e.key == pygame.K_F3:                    # P3: culling on/off (compare fps)
@@ -686,7 +779,7 @@ def main():
                 if pygame.key.get_mods() & pygame.KMOD_CTRL:   # P3: Ctrl + wheel zooms
                     cam.zoom(e.y)
                     cam.dist = min(max(cam.dist, game.zoom_range[0]), game.zoom_range[1])   # P3: keep it close
-                else:                                          # P3: wheel changes the tool
+                elif not game.shop_open:                       # P3: wheel changes the tool
                     game.select_tool(game.tool - e.y)
 
         game.fps = clock.get_fps()

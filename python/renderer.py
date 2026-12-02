@@ -291,6 +291,26 @@ class Renderer:
         up = (0, 0, 1) if abs(self.sun_dir[1]) > 0.99 else (0, 1, 0)
         return ortho(-extent, extent, -extent, extent, 1.0, 140.0) @ look_at(eye, c, up)
 
+    def depth_pass(self, instances, light_vp, fbo, size):
+        """Depth seen from the sun into `fbo` (size x size). P3: taken out of render() so that
+        rendering/sunlight.py can reuse the same pass to measure sunlight per farm tile."""
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        glViewport(0, 0, size, size)
+        glClear(GL_DEPTH_BUFFER_BIT)
+        glDisable(GL_CULL_FACE)                 # thin Kenney parts cast from both sides
+        glEnable(GL_POLYGON_OFFSET_FILL)
+        glPolygonOffset(2.0, 4.0)
+        p = self.depth
+        glUseProgram(p.id)
+        p.i("u_tex", 0)                         # P3: cut-out leaves in the shadow map
+        glActiveTexture(GL_TEXTURE0)
+        p.mat4("u_view", light_vp)
+        p.mat4("u_proj", np.eye(4))
+        p.mat4("u_light_vp", np.eye(4))
+        self._draw_instances(p, instances)
+        glDisable(GL_POLYGON_OFFSET_FILL)
+        glEnable(GL_CULL_FACE)
+
     def _draw_instances(self, prog, instances, selected=None):
         for inst in instances:
             if prog is self.main:
@@ -328,22 +348,8 @@ class Renderer:
         """shadow_instances (P3): what the sun camera draws, culled to its own box; default = instances."""
         light_vp = self.light_view_proj(shadow_center)
         # 1) shadow pass: depth from the sun
-        glBindFramebuffer(GL_FRAMEBUFFER, self.shadow_fbo)
-        glViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE)
-        glClear(GL_DEPTH_BUFFER_BIT)
-        glDisable(GL_CULL_FACE)                 # thin Kenney parts cast from both sides
-        glEnable(GL_POLYGON_OFFSET_FILL)
-        glPolygonOffset(2.0, 4.0)
-        p = self.depth
-        glUseProgram(p.id)
-        p.i("u_tex", 0)                         # P3: cut-out leaves in the shadow map
-        glActiveTexture(GL_TEXTURE0)
-        p.mat4("u_view", light_vp)
-        p.mat4("u_proj", np.eye(4))
-        p.mat4("u_light_vp", np.eye(4))
-        self._draw_instances(p, instances if shadow_instances is None else shadow_instances)
-        glDisable(GL_POLYGON_OFFSET_FILL)
-        glEnable(GL_CULL_FACE)
+        self.depth_pass(instances if shadow_instances is None else shadow_instances, light_vp,
+                        self.shadow_fbo, SHADOW_SIZE)
         glBindFramebuffer(GL_FRAMEBUFFER, self.target_fbo)   # P3: window or the pixel-art framebuffer
         self.light_vp = light_vp          # the minimap reuses this frame's shadow map
 

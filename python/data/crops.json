@@ -1,10 +1,10 @@
 {
-  "_comment": "벼 수치 (Project 2 config.js 계승). 확률은 그대로, 모양 길이는 P2의 픽셀 값에 scale(m/px)을 곱해 미터로 쓴다. 비옥도 자리에 일조량(0~1)이 들어간다.",
+  "_comment": "벼 수치 (Project 2 config.js 계승). P3: pestChance·rainChance는 달마다 농장 전체에 한 번 굴린다(병충해가 돈 달에만 잎마다 pestBase). 확률은 그대로, 모양 길이는 P2의 픽셀 값에 scale(m/px)을 곱해 미터로 쓴다. 비옥도 자리에 일조량(0~1)이 들어간다.",
   "rice": {
     "prob": {
-      "pestBase": 0.22, "pestPrepared": 0.04,
-      "sickToEmpty": 2, "emptyChance": 0.7, "lowSunEmpty": 0.5,
-      "rainChance": 0.7, "lodgeBase": 0.55, "lodgePrepared": 0.08
+      "pestChance": 0.35, "pestBase": 0.12, "pestPrepared": 0.02,
+      "sickToEmpty": 2, "emptyChance": 0.5, "lowSunEmpty": 0.5,
+      "rainChance": 0.3, "lodgeBase": 0.45, "lodgePrepared": 0.08
     },
     "hills": 3,
     "shape": {

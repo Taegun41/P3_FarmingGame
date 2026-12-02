@@ -187,20 +187,23 @@ class Farm:
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
         이번 달 사건(폭우, 병충해)은 L-시스템이 정한 결과를 보고 self.events에 남긴다.
         타임랩스(main.py)는 이 목록을 읽어 보여 주기만 하고 결과를 바꾸지 않는다."""
+        rng = random.Random(1000 + self.months)
+        self.months += 1
+        p = self.crops.get("rice", {}).get("prob", {})
+        rain = rng.random() < p.get("rainChance", 0.35)      # 이번 달 날씨: 농장 전체가 같이 겪는다
+        pest = rng.random() < p.get("pestChance", 0.35)      # 이번 달 병충해가 돌았나
         changed, hit = [], {"rain": [], "pest": []}
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
-                sick, rained = t.crop.counts()["sick"], t.crop.rained
-                t.crop.advance(t.sunlight)
-                if t.crop.rained and not rained:
+                sick = t.crop.counts()["sick"]
+                t.crop.advance(t.sunlight, rain=rain, pest=pest)
+                if rain:
                     hit["rain"].append(t.number)
                 if t.crop.counts()["sick"] > sick:
                     hit["pest"].append(t.number)
                 if t.crop.stage >= RIPE_STAGE:
                     t.state = RIPE
                 changed.append(t)
-        rng = random.Random(1000 + self.months)
-        self.months += 1
         self.events = sorted(({"day": rng.randint(*self.EVENT_DAYS[k]), "kind": k, "tiles": v}
                               for k, v in hit.items() if v), key=lambda e: e["day"])
         return changed

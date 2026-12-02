@@ -79,6 +79,7 @@ class RiceCrop:
         self.stage = 0
         self.suns = []                        # 달마다 받은 일조량
         self.rained = False
+        self.pest_now = True                  # 이번 달 병충해가 돌았나 (농장이 달마다 정함)
         self.pest_prep = self.rain_prep = False   # 방제·폭우 대비 (4·7단계에서 연결)
         self.hills = []
 
@@ -112,26 +113,33 @@ class RiceCrop:
                                    "jitter": (self.rng.uniform(-1, 1), self.rng.uniform(-1, 1))})
 
     # -- 한 달 지나기 --------------------------------------------------------
-    def advance(self, sun):
-        """한 단계 자란다. 이번 달 일조량 sun(0~1). 이미 다 익었으면 아무것도 안 함."""
+    def advance(self, sun, rain=None, pest=None):
+        """한 단계 자란다. 이번 달 일조량 sun(0~1). 이미 다 익었으면 아무것도 안 함.
+        rain, pest (P3): 이번 달 날씨·병충해는 농장 전체가 같이 겪으므로 logic/farm.py가 정해서 넘긴다.
+        None이면 P2처럼 이 칸이 스스로 정한다(폭우는 생장 2에서 rainChance, 병충해는 늘)."""
         if self.stage >= RIPE_STAGE:
             return
         self.suns.append(sun)
+        self.pest_now = True if pest is None else pest
+        if rain:
+            self.rained = True                # 출수 전의 폭우는 등숙 때 이삭을 쓰러뜨린다
         self.stage += 1
         if self.stage == 1:
             self._summer(2)
         elif self.stage == 2:
             self._summer(1)
-            self.rained = self.rng.random() < self.cfg["prob"]["rainChance"]
+            if rain is None:
+                self.rained = self.rng.random() < self.cfg["prob"]["rainChance"]
         elif self.stage == 3:
             self._autumn()
 
     def _summer(self, times):                 # P2 growSummer: 마디가 목표까지, 잎마다 병충해
         c = self.cond()
+        rate = c["pest_rate"] if self.pest_now else 0.0      # P3: 병충해가 돈 달에만 잎이 병든다
         for st in self.stems():
             rng = st.rng
-            st.sys.set("L", lambda rng=rng: "l" if rng.random() < c["pest_rate"] else "L")
-            st.sys.set("R", lambda rng=rng: "r" if rng.random() < c["pest_rate"] else "R")
+            st.sys.set("L", lambda rng=rng: "l" if rng.random() < rate else "L")
+            st.sys.set("R", lambda rng=rng: "r" if rng.random() < rate else "R")
             for _ in range(times):
                 grow = count(st.string, "I") < c["nodes"]
                 st.sys.set("A", "ILB" if grow else "A")

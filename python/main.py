@@ -104,6 +104,17 @@ class Game:
         self.dog.on_bark.append(lambda dg: snd.play("bark", dg.pos + (0, 0.5, 0)))
 
         self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst, self.ball.inst]
+        # P3: a merchant who buys rice and sells seed (farm.json "merchant"; for now next to the farm bus stop)
+        self.merchant = None
+        m = d.get("merchant")
+        if m:
+            self.merchant = scene.make(m)
+            self.merchant.name = m.get("name", "상인")
+            self.merchant_reach = m.get("reach", 2.2)
+            if self.merchant.animator and self.merchant.animator.has("idle"):
+                self.merchant.animator.play("idle")
+            scene.colliders.append(("circle", np.array([m["pos"][0], m["pos"][2]]), 0.45, 2.0))
+            self.everything.append(self.merchant)
         for inst in self.everything:
             self.renderer.upload(inst.model)
         self.pickable = scene.props + [self.dog.inst]
@@ -237,12 +248,23 @@ class Game:
             return False
         return math.hypot(self.player.pos[0] - stop[0], self.player.pos[2] - stop[1]) < self.BUS_RADIUS
 
+    def near_merchant(self):
+        m = self.merchant
+        if m is None or self.area_of(m.pos) != self.area:
+            return False
+        return math.hypot(self.player.pos[0] - m.pos[0], self.player.pos[2] - m.pos[2]) < self.merchant_reach
+
     def interact(self):
-        """E key: bus at a stop > work on the farm tile in front > wave like the starter did."""
+        """E key: bus at a stop > merchant > work on the farm tile in front > wave like the starter did."""
         if self.bus_t is not None:
             return
         if self.near_stop():
             self.bus_t, self.bus_moved = 0.0, False
+        elif self.near_merchant():
+            m = self.merchant
+            self.player.inst.heading = heading_of(m.pos - self.player.pos)   # face each other
+            m.heading = heading_of(self.player.pos - m.pos)
+            self.say(f"{m.name}: 어서 오세요! (상점 창은 다음 단계)")
         elif self.target_tile is not None:
             self.start_swing(self.target_tile, TOOLS[self.tool][0])
         else:
@@ -394,8 +416,12 @@ class Game:
         self.target_tile = None
         if self.farm and self.bus_t is None and self.area in (None, "farm"):
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
+        if self.merchant is not None and self.merchant.animator:
+            self.merchant.animator.update(dt)
         if self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
+        elif self.bus_t is None and self.near_merchant():
+            self.hint = f"E: {self.merchant.name}과 거래"
         elif self.target_tile is not None:
             self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, TOOLS[self.tool][0])[1]
         else:

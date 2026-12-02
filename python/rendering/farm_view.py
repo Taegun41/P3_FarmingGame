@@ -38,6 +38,7 @@ class FarmView:
     def __init__(self, farm, scene, renderer):
         self.farm, self.scene, self.renderer = farm, scene, renderer
         self.by_tile = {}
+        self.crop_inst = {}          # (i, j) -> 벼 메시 Instance (타임랩스가 크기를 키움)
         self.colliders = []          # 나무 줄기 (main.py가 scene.colliders에 더함)
         for t in farm.tiles:
             self.refresh(t)
@@ -76,10 +77,19 @@ class FarmView:
             self._put(out, "nature-kit/crops_dirtDoubleRow.glb", cx, cz, s * 0.95, y=DIRT_LIFT)
             if tile.crop is not None:                     # 벼: L-시스템 문자열 -> 3D 굴성 터틀 메시 (칸당 하나)
                 inst = Instance(build_crop_model(tile.crop, s), (cx, DIRT_LIFT, cz))
+                self.crop_inst[(tile.i, tile.j)] = inst
                 self.renderer.upload(inst.model)
                 out.append(inst)
         # cleared: 아무것도 없음 (잔디 바닥 그대로)
         self.by_tile[(tile.i, tile.j)] = out
+        if tile.crop is None:
+            self.crop_inst.pop((tile.i, tile.j), None)
+
+    def set_growth(self, tile, k):
+        """타임랩스: 이번 달 새 벼 메시를 k배(0.6 -> 1) 크기로. 메시를 다시 만들지 않는다."""
+        inst = self.crop_inst.get((tile.i, tile.j))
+        if inst is not None:
+            inst.scale = k
 
 
 FOREST = TREES                     # 숲 띠도 Quaternius 활엽수·소나무

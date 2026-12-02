@@ -81,6 +81,7 @@ class Farm:
         self.size = float(cfg.get("tile", 4))
         self.cols, self.rows = int(cfg["cols"]), int(cfg["rows"])
         plots, fence = cfg.get("plots"), cfg.get("fence")
+        self.cfg_plots = plots                             # 타임랩스 카메라가 내려다볼 곳
         exclude = list(cfg.get("exclude", [])) + ([cfg["lake"]] if "lake" in cfg else [])
         w = cfg.get("wild", {"grass": 0.55, "rock": 0.30, "tree": 0.15})
         kinds = [(WILD_GRASS, w.get("grass", 0)), (WILD_ROCK, w.get("rock", 0)), (WILD_TREE, w.get("tree", 0))]
@@ -115,6 +116,8 @@ class Farm:
         self.crops = crops or {}
         self.inventory = inventory
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
+        self.months = 0            # 지난 달 수 (사건 날짜의 난수 씨앗)
+        self.events = []           # 지난 한 달의 사건: [{"day": 1~10, "kind": "rain"|"pest", "tiles": [번호]}]
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
     def tile_at(self, x, z):
@@ -178,16 +181,28 @@ class Farm:
     def refill(self):
         self.ap = self.AP_MAX
 
+    EVENT_DAYS = {"pest": (2, 6), "rain": (5, 9)}     # 타임랩스 10일 중 사건이 보일 날
+
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
-        6단계에서는 잠들기·타임랩스가 부르고, 지금은 디버그 키 F7이 부른다."""
-        changed = []
+        이번 달 사건(폭우, 병충해)은 L-시스템이 정한 결과를 보고 self.events에 남긴다.
+        타임랩스(main.py)는 이 목록을 읽어 보여 주기만 하고 결과를 바꾸지 않는다."""
+        changed, hit = [], {"rain": [], "pest": []}
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
+                sick, rained = t.crop.counts()["sick"], t.crop.rained
                 t.crop.advance(t.sunlight)
+                if t.crop.rained and not rained:
+                    hit["rain"].append(t.number)
+                if t.crop.counts()["sick"] > sick:
+                    hit["pest"].append(t.number)
                 if t.crop.stage >= RIPE_STAGE:
                     t.state = RIPE
                 changed.append(t)
+        rng = random.Random(1000 + self.months)
+        self.months += 1
+        self.events = sorted(({"day": rng.randint(*self.EVENT_DAYS[k]), "kind": k, "tiles": v}
+                              for k, v in hit.items() if v), key=lambda e: e["day"])
         return changed
 
     def count(self, state):

@@ -34,12 +34,15 @@ from sound import Sound
 from logic.farm import TOOLS, Farm
 from logic.economy import Economy
 from logic.inventory import Inventory
+from logic.daycycle import timelapse_hour
+from logic.turn import MONTH_DAYS, Calendar
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_fence, build_forest
 from rendering.hud import Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
+from rendering.sky import Sky
 from rendering.water import make_lake
 
 W, H = 1280, 720
@@ -199,7 +202,10 @@ class Game:
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
-        self.month = 3                           # placeholder until the turn step
+        self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
+        self.sky = Sky(self.renderer)            # P3: day and night light for the time-lapse
+        self.house = d.get("house")              # P3: {"door": [x, z], "reach": m}, E there = sleep a month
+        self.sleep = None                        # P3: time-lapse in progress (see start_sleep)
         self.economy = Economy(1_000_000)        # P3: money (debt and interest come later)
         self.hud = Hud(W, H)
         self.shop_open = False                   # P3: merchant window (E at the merchant)
@@ -259,7 +265,7 @@ class Game:
 
     def interact(self):
         """E key: bus at a stop > merchant > work on the farm tile in front > wave like the starter did."""
-        if self.bus_t is not None:
+        if self.bus_t is not None or self.sleep is not None:
             return
         if self.shop_open:                       # E again closes the merchant window
             self.shop_open = False
@@ -273,10 +279,129 @@ class Game:
             self.walk_target = None
             self.shop_open = True
             self.sound.play("select")
+        elif self.near_house():
+            self.start_sleep()
         elif self.target_tile is not None:
             self.start_swing(self.target_tile, TOOLS[self.tool][0])
         else:
             self.player.wave()
+
+    def near_house(self):
+        hs = self.house
+        if not hs or self.area not in (None, "farm"):
+            return False
+        return math.hypot(self.player.pos[0] - hs["door"][0], self.player.pos[2] - hs["door"][1]) < hs.get("reach", 2.5)
+
+    # -- sleeping: a month goes by as a time-lapse seen from the sky (P3) -------------------
+    # out (fade to black) -> work (the month is computed while the screen is black)
+    # -> in (fade in, sky view) -> days (10 days and nights, the rice grows each night)
+    # -> out2 (fade to black, camera back) -> in2 (fade in) -> done
+    # What happens in the month is decided in logic/ (farm.advance_month, farm.events);
+    # this part only shows it.
+    FADE = 0.6              # s
+    DAYS = 10               # days and nights shown for one month
+    DAY = 1.2               # s per day (Space: 4x)
+    GROW_FROM = 0.6         # this month's new rice mesh starts at this size and reaches 1
+    SKY_VIEW = (48, 46)     # camera pitch (deg) and distance (m) over the paddies
+
+    def pass_month(self):
+        """The month itself, without any show (F7 debug uses it too). (old month, grown tiles, events)"""
+        changed = self.farm.advance_month() if self.farm else []
+        for t in changed:
+            self.farm_view.refresh(t)
+        if self.farm:
+            self.farm.refill()
+        old = self.calendar.month
+        self.calendar.next_month()
+        return old, changed, (self.farm.events if self.farm else [])
+
+    def start_sleep(self):
+        self.walk_target, self.shop_open, self.inv_open = None, False, False
+        self.sleep = {"phase": "out", "t": 0.0, "drawn": False}
+        self.sound.play("select")
+
+    def sleep_alpha(self):
+        s = self.sleep
+        if s is None:
+            return 0.0
+        k = min(1.0, s["t"] / self.FADE)
+        return {"out": k, "work": 1.0, "in": 1 - k, "days": 0.0, "out2": k, "in2": 1 - k}[s["phase"]]
+
+    def update_sleep(self, dt):
+        s = self.sleep
+        if s is None:
+            return
+        if s["phase"] == "work":                     # one black frame is on screen first
+            if not s["drawn"]:
+                s["drawn"] = True
+                return
+            t0 = time.time()
+            s["month"], s["tiles"], s["events"] = self.pass_month()
+            s["fired"] = set()
+            s["took"] = time.time() - t0
+            for t in s["tiles"]:
+                self.farm_view.set_growth(t, self.GROW_FROM)
+            c = self.cam                             # remember the player's view, then go up
+            s["cam"] = (c.yaw, c.pitch, c.dist, c.target.copy())
+            pl = (self.farm.cfg_plots if self.farm else None) or (self.player.pos[0] - 8, self.player.pos[2] - 8,
+                                                                  self.player.pos[0] + 8, self.player.pos[2] + 8)
+            c.target = np.array([(pl[0] + pl[2]) / 2, 0.0, (pl[1] + pl[3]) / 2])
+            c.yaw, c.pitch, c.dist = 0.0, math.radians(self.SKY_VIEW[0]), self.SKY_VIEW[1]
+            self.sky.apply(timelapse_hour(0.0))
+            s["phase"], s["t"] = "in", 0.0
+            return
+        fast = 4.0 if s["phase"] == "days" and pygame.key.get_pressed()[pygame.K_SPACE] else 1.0
+        s["t"] += dt * fast
+        if s["phase"] == "days":
+            total = self.DAYS * self.DAY
+            T = min(s["t"], total)
+            d, u = divmod(T / self.DAY, 1.0)
+            self.sky.apply(timelapse_hour(u))
+            self.cam.yaw += 0.03 * dt * fast             # a slow turn around the paddies
+            grown = d + (max(0.0, (u - 0.75) / 0.25) if d < self.DAYS else 0.0)   # rice grows at night
+            k = self.GROW_FROM + (1 - self.GROW_FROM) * min(1.0, grown / self.DAYS)
+            for t in s["tiles"]:
+                self.farm_view.set_growth(t, k)
+            for i, e in enumerate(s["events"]):          # show the month's events on their day
+                if i not in s["fired"] and d + 1 >= e["day"]:
+                    s["fired"].add(i)
+                    self.say(self.event_text(s["month"], e), 2.5)
+            if s["t"] >= total:
+                s["phase"], s["t"] = "out2", 0.0
+            return
+        if s["t"] < self.FADE:
+            return
+        if s["phase"] == "out":
+            s["phase"], s["t"] = "work", 0.0
+        elif s["phase"] == "in":
+            s["phase"], s["t"] = "days", 0.0
+        elif s["phase"] == "out2":                       # back to the player's view
+            self.sky.reset()
+            for t in s["tiles"]:
+                self.farm_view.set_growth(t, 1.0)
+            c = self.cam
+            c.yaw, c.pitch, c.dist, c.target = s["cam"]
+            s["phase"], s["t"] = "in2", 0.0
+        elif s["phase"] == "in2":
+            self.sleep = None
+            n = len(s["tiles"])
+            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "") + "행동력 회복", 3.0)
+            print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
+
+    def event_text(self, month, e):
+        day = min(MONTH_DAYS, e["day"] * MONTH_DAYS // self.DAYS)
+        n = len(e["tiles"])
+        if e["kind"] == "rain":
+            return f"{month}월 {day}일: 폭우! 벼 {n}칸이 비바람을 맞았어요"
+        if e["kind"] == "pest":
+            return f"{month}월 {day}일: 병충해! 벼 {n}칸에 벌레가 생겼어요"
+        return f"{month}월 {day}일: {e['kind']}"
+
+    def focus(self):
+        """Center of the shadow map: the player, or the paddies during the time-lapse."""
+        if self.sleep is not None and self.sleep["phase"] in ("in", "days", "out2"):
+            return self.cam.target
+        return self.player.pos
 
     # -- merchant and inventory windows (P3) -----------------------------------------------
     # Buying and selling rules live in logic/economy.py; this part is keys and messages only.
@@ -434,27 +559,30 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
-        if self.bus_t is not None or self.swing is not None or self.shop_open:   # P3: bus, swing, shop
-            move = move * 0
+        if self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None:
+            move = move * 0                           # P3: bus, tool swing, shop window, sleeping
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
         self.update_bus(dt)
         self.update_swing(dt)
+        self.update_sleep(dt)
         ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
-        if ex and self.bus_t is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
+        if ex and self.bus_t is None and self.sleep is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
         self.target_tile = None
-        if self.farm and self.bus_t is None and self.area in (None, "farm"):
+        if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         if self.merchant is not None and self.merchant.animator:
             self.merchant.animator.update(dt)
-        if self.shop_open:
+        if self.shop_open or self.sleep is not None:
             self.hint = ""
         elif self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
         elif self.bus_t is None and self.near_merchant():
             self.hint = f"E: {self.merchant.name}과 거래"
+        elif self.bus_t is None and self.near_house():
+            self.hint = "E: 잠자기 (한 달 지나기)"
         elif self.target_tile is not None:
             self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, TOOLS[self.tool][0])[1]
         else:
@@ -467,7 +595,8 @@ class Game:
                 self.walk_target = None
         self.dog.update(dt, self.player.pos)
         self.ball.update(dt, self.scene.colliders)
-        self.cam.follow(self.player.pos, dt)
+        if self.sleep is None:                        # P3: the time-lapse moves the camera itself
+            self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
         f = self.cam.forward_xz()
         self.sound.listener(self.player.pos + (0, 1.4, 0), np.array([-f[2], 0.0, f[0]]))
@@ -479,14 +608,14 @@ class Game:
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)
-            shadow = cull(visible, self.renderer.light_view_proj(self.player.pos), keep)
+            shadow = cull(visible, self.renderer.light_view_proj(self.focus()), keep)
             visible_main = cull(visible, proj @ view, keep)
         else:
             visible_main = visible
         self.counts = (len(visible_main), len(shadow), len(visible))
         if self.pixel_on:                             # P3: the main pass goes to a small framebuffer
             self.pixel.begin(self.renderer)
-        self.renderer.render(visible_main, view, proj, self.cam.eye, self.player.pos, self.selected,
+        self.renderer.render(visible_main, view, proj, self.cam.eye, self.focus(), self.selected,
                              shadow_instances=shadow)
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
@@ -553,11 +682,15 @@ class Game:
         """P3: status panel (top left), hotbar (bottom), hint and message."""
         h = self.hud
         h.begin()
+        if self.sleep is not None:                    # P3: time-lapse screen only
+            self.draw_sleep()
+            h.end()
+            return
         if self.debug_overlay:
             self.draw_debug_overlay(view, proj)
         h.rect(16, 16, 330, 84, (0.05, 0.08, 0.06, 0.55))
         place = {"farm": "농장", "village": "마을"}.get(self.area, "")
-        h.text(f"{self.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
+        h.text(f"{self.calendar.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
         if place:
             h.text(place, 300, 24, 18, (0.8, 1.0, 0.8, 1))
         if self.farm:
@@ -597,6 +730,23 @@ class Game:
     PANEL = (0.06, 0.09, 0.07, 0.88)
     GOLD = (0.98, 0.78, 0.2, 1.0)
     DIM = (1, 1, 1, 0.35)
+
+    def draw_sleep(self):
+        h, s = self.hud, self.sleep
+        if s["phase"] == "days":
+            T = min(s["t"], self.DAYS * self.DAY)
+            day = 1 + int(T / (self.DAYS * self.DAY) * (MONTH_DAYS - 1))
+            h.rect(W / 2 - 120, 18, 240, 52, (0, 0, 0, 0.45))
+            h.text(f"{s['month']}월 {day}일", W / 2, 26, 28, center=True)
+            h.text("Space: 빨리 감기", W / 2, H - 40, 16, (1, 1, 1, 0.7), center=True)
+        if self.message_t > 0:
+            a = min(1.0, self.message_t / 0.4)
+            h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
+        a = self.sleep_alpha()
+        if a > 0:
+            h.rect(0, 0, W, H, (0, 0, 0, a))
+            if s["phase"] == "work":
+                h.text("잠드는 중...", W / 2, H / 2, 26, (1, 1, 1, 0.9), center=True, middle=True)
 
     def draw_inventory(self):
         h = self.hud
@@ -747,12 +897,10 @@ def main():
                     game.pixel_on = not game.pixel_on
                 elif e.key == pygame.K_F5:                    # P3: toon shading on/off
                     game.renderer.toon = not game.renderer.toon
-                elif e.key == pygame.K_F7 and game.farm:      # P3 debug: one month passes (until sleeping exists)
+                elif e.key == pygame.K_F7 and game.farm and game.sleep is None:      # P3 debug: one month passes (until sleeping exists)
                     t0 = time.time()
-                    changed = game.farm.advance_month()
-                    for t in changed:
-                        game.farm_view.refresh(t)
-                    game.say(f"디버그: 한 달 지남 (벼 {len(changed)}칸, {time.time() - t0:.1f}초)")
+                    _, changed, _ = game.pass_month()
+                    game.say(f"디버그: {game.calendar.month}월 (벼 {len(changed)}칸, {time.time() - t0:.1f}초)")
                 elif e.key == pygame.K_F8 and game.target_tile is not None:   # P3 debug: sunlight of a tile
                     t = game.target_tile
                     t.sunlight = {1.0: 0.6, 0.6: 0.3}.get(round(t.sunlight, 1), 1.0)

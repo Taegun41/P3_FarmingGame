@@ -173,7 +173,10 @@ class Farm:
                 self.harvested[k] += c[k]
             if self.inventory is not None:
                 self.inventory.add("rice", c["ok"])            # 팔 수 있는 것은 정상 이삭만
-            msg = f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty']}, 쓰러짐 {c['lodged']}) 남은 행동력 {self.ap}"
+            eaten = tile.crop.eaten                          # 먹힌 이삭도 빈 이삭(E)이라 쭉정이에서 뺀다
+            bird = f", 참새 {eaten}" if eaten else ""
+            msg = (f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty'] - eaten}{bird}, 쓰러짐 {c['lodged']}) "
+                   f"남은 행동력 {self.ap}")
             tile.crop = None
         tile.state, tile.progress = nxt, 0
         return True, msg, True
@@ -181,7 +184,7 @@ class Farm:
     def refill(self):
         self.ap = self.AP_MAX
 
-    EVENT_DAYS = {"pest": (2, 6), "rain": (5, 9)}     # 타임랩스 10일 중 사건이 보일 날
+    EVENT_DAYS = {"pest": (2, 5), "rain": (4, 7), "bird": (7, 9)}     # 타임랩스 10일 중 사건이 보일 날
 
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
@@ -192,11 +195,14 @@ class Farm:
         p = self.crops.get("rice", {}).get("prob", {})
         rain = rng.random() < p.get("rainChance", 0.35)      # 이번 달 날씨: 농장 전체가 같이 겪는다
         pest = rng.random() < p.get("pestChance", 0.35)      # 이번 달 병충해가 돌았나
-        changed, hit = [], {"rain": [], "pest": []}
+        bird = rng.random() < p.get("birdChance", 0.3)       # 이번 달 참새 떼가 왔나 (이삭이 있는 칸만 피해)
+        changed, hit = [], {"rain": [], "pest": [], "bird": []}
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
                 sick = t.crop.counts()["sick"]
-                t.crop.advance(t.sunlight, rain=rain, pest=pest)
+                t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird)
+                if t.crop.eaten_last:
+                    hit["bird"].append(t.number)
                 if rain:
                     hit["rain"].append(t.number)
                 if t.crop.counts()["sick"] > sick:

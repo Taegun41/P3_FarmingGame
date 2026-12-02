@@ -80,6 +80,8 @@ class RiceCrop:
         self.suns = []                        # 달마다 받은 일조량
         self.rained = False
         self.pest_now = True                  # 이번 달 병충해가 돌았나 (농장이 달마다 정함)
+        self.eaten = 0                        # P3: 참새가 먹은 이삭 수 (누적)
+        self.eaten_last = 0                   # 지난 한 달에 먹힌 이삭 수
         self.pest_prep = self.rain_prep = False   # 방제·폭우 대비 (4·7단계에서 연결)
         self.hills = []
 
@@ -113,10 +115,12 @@ class RiceCrop:
                                    "jitter": (self.rng.uniform(-1, 1), self.rng.uniform(-1, 1))})
 
     # -- 한 달 지나기 --------------------------------------------------------
-    def advance(self, sun, rain=None, pest=None):
+    def advance(self, sun, rain=None, pest=None, bird=False):
         """한 단계 자란다. 이번 달 일조량 sun(0~1). 이미 다 익었으면 아무것도 안 함.
         rain, pest (P3): 이번 달 날씨·병충해는 농장 전체가 같이 겪으므로 logic/farm.py가 정해서 넘긴다.
-        None이면 P2처럼 이 칸이 스스로 정한다(폭우는 생장 2에서 rainChance, 병충해는 늘)."""
+        None이면 P2처럼 이 칸이 스스로 정한다(폭우는 생장 2에서 rainChance, 병충해는 늘).
+        bird (P3): 참새가 온 달. 이삭이 나온 뒤라면 이삭마다 birdRate로 낟알을 먹혀 빈 이삭이 된다(P -> E)."""
+        self.eaten_last = 0
         if self.stage >= RIPE_STAGE:
             return
         self.suns.append(sun)
@@ -132,6 +136,8 @@ class RiceCrop:
                 self.rained = self.rng.random() < self.cfg["prob"]["rainChance"]
         elif self.stage == 3:
             self._autumn()
+        if bird and self.stage >= 3:          # 이삭(P)이 있을 때만: 출수한 달과 익어 가는 달
+            self._birds()
 
     def _summer(self, times):                 # P2 growSummer: 마디가 목표까지, 잎마다 병충해
         c = self.cond()
@@ -160,6 +166,19 @@ class RiceCrop:
             st.sys.iterate()
             st.sys.set("P", (lambda rng=rng: "X" if self.rained and rng.random() < c["lodge_rate"] else "P"))
             st.sys.iterate()
+
+    def _birds(self):                         # P3 참새: 확률 규칙 P -> E (P2의 쭉정이 기호를 그대로 쓴다)
+        rate = self.cfg["prob"].get("birdRate", 0.35)
+        before = count("".join(st.string for st in self.stems()), "P")
+        for st in self.stems():
+            rng = st.rng
+            for k in list(st.sys.rules):
+                st.sys.set(k, k)              # 다른 기호는 그대로 (이번 다시쓰기에서는 이삭만 바뀜)
+            st.sys.set("P", lambda rng=rng: "E" if rng.random() < rate else "P")
+            st.sys.iterate()
+        after = count("".join(st.string for st in self.stems()), "P")
+        self.eaten_last = before - after
+        self.eaten += self.eaten_last
 
     # -- 보여줄 성장 정도 (P2 visFor) ------------------------------------------
     def vis(self):

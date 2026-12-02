@@ -419,6 +419,8 @@ class Game:
             return f"{month}월 {day}일: 폭우! 벼 {n}칸이 비바람을 맞았어요"
         if e["kind"] == "pest":
             return f"{month}월 {day}일: 병충해! 벼 {n}칸에 벌레가 생겼어요"
+        if e["kind"] == "bird":
+            return f"{month}월 {day}일: 참새 떼! 벼 {n}칸의 이삭을 쪼아 먹었어요"
         return f"{month}월 {day}일: {e['kind']}"
 
     def focus(self):

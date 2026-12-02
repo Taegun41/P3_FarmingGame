@@ -81,5 +81,6 @@
 | 폴더 | 내용 | 출처 | 라이선스 |
 |---|---|---|---|
 | `assets/models/quaternius-nature` | Stylized Nature MegaKit (무료 Standard 버전, 68개 모델: 나무, 덤불, 풀, 꽃, 돌, 버섯 등). glTF 형식만 넣음 | Quaternius, https://quaternius.com/packs/stylizednaturemegakit.html | CC0 1.0 |
+| `assets/models/quaternius-village` | Medieval Village MegaKit (무료 Standard 버전, 176개 조각: 벽, 모서리, 지붕, 박공, 문, 창, 소품). glTF 형식만 넣음. 마을 건물은 이 조각을 코드(`python/rendering/village.py`)로 조립 | Quaternius, https://quaternius.com/packs/medievalvillagemegakit.html | CC0 1.0 |
 
 - 같은 팩의 FBX, OBJ 등 다른 형식은 `_잡동사니/`에 보관하고 저장소에는 올리지 않음

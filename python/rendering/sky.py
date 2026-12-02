@@ -14,6 +14,7 @@ NIGHT_SKY = np.array([0.08, 0.10, 0.22])
 NIGHT_GROUND = np.array([0.04, 0.04, 0.06])
 NIGHT_FOG = np.array([0.05, 0.07, 0.15])
 DUSK_FOG = np.array([0.95, 0.62, 0.45])
+RAIN_FOG = np.array([0.42, 0.45, 0.50])           # 폭우: 회색 하늘, 햇빛은 약하게
 
 
 class Sky:
@@ -22,7 +23,7 @@ class Sky:
         self.base = (r.sun_dir.copy(), r.sun_color.copy(), r.sky.copy(), r.ground_ambient.copy(),
                      np.array(r.fog, float).copy())
 
-    def apply(self, hour):
+    def apply(self, hour, rain=0.0):
         r = self.renderer
         _, sun_c, sky, ground, fog = self.base
         e = elevation(hour)
@@ -39,6 +40,10 @@ class Sky:
         r.ground_ambient = NIGHT_GROUND + (ground - NIGHT_GROUND) * light
         day_fog = fog + (DUSK_FOG - fog) * warm * 0.6
         r.fog = NIGHT_FOG + (day_fog - NIGHT_FOG) * light
+        if rain > 0:                                          # rain 0..1 (rendering/rain.py의 세기)
+            r.sun_color = r.sun_color * (1 - 0.75 * rain)
+            r.sky = r.sky * (1 - 0.4 * rain)
+            r.fog = r.fog + (RAIN_FOG * max(light, 0.25) - r.fog) * rain
 
     def reset(self):
         r = self.renderer

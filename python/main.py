@@ -50,6 +50,7 @@ from rendering.intro import Intro
 from rendering.water import make_lake
 
 W, H = 1280, 720
+HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
 
 
@@ -182,7 +183,8 @@ class Game:
             if fo:                               # background only: no collision, no picking, merged once
                 trees = build_forest(scene, a["center"], a["half"], fo.get("inner", 5), fo.get("outer", 7),
                                      fo.get("spacing", 4.0), fo.get("keepOut", ()))
-                extra += build_batches(trees, a["center"], fo.get("chunks", 8))   # static batching
+                self.forest_insts = build_batches(trees, a["center"], fo.get("chunks", 8))   # static batching
+                extra += self.forest_insts
                 w = fo.get("wall")
                 if w:                            # dark wall behind the last row: nothing shows through
                     out = fo.get("outer", 7)
@@ -675,8 +677,16 @@ class Game:
     def draw(self):
         view, proj = self.cam.view(), self.cam.proj(W / H)
         farm_insts = self.farm_view.instances() if self.farm_view else []
+        hide = HIDE
+        if hide and self.farm_view:                   # P3 debug CG_HIDE=grass,rock,tree,forest (screenshots)
+            states = {f"wild_{k}" for k in hide}
+            farm_insts = [i for key, insts in self.farm_view.by_tile.items()
+                          if self.farm.grid[key].state not in states for i in insts]
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
+        if "forest" in HIDE:
+            forest = {id(i) for i in getattr(self, "forest_insts", ())}
+            visible = [i for i in visible if id(i) not in forest]
         if self.intro is not None and self.intro.hide_actors:   # P3: the player arrives with the bus
             gone = (self.player.inst, self.dog.inst, self.ball.inst)
             visible = [i for i in visible if all(i is not g for g in gone)]

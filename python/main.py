@@ -43,6 +43,7 @@ from rendering.hud import Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
 from rendering.sky import Sky
+from rendering.sunlight import SunlightMeter
 from rendering.water import make_lake
 
 W, H = 1280, 720
@@ -217,6 +218,13 @@ class Game:
         self.pixel = PixelPass(W, H, scale=4)    # P3: pixel-art post-process (F4), from P2 pixel.js
         self.pixel_on = True
         self.renderer.toon = True                # P3: toon shading (F5)
+        # P3 core technique: sunlight per farm tile measured with the shadow map (rendering/sunlight.py)
+        self.sun_overlay = False                 # F6: show the measured sunlight on the tiles
+        self.meter = None
+        fa = (self.areas or {}).get("farm")
+        if self.farm and fa:
+            self.meter = SunlightMeter(self.renderer, fa["center"], fa["half"])
+            self.measure_sunlight()
 
     # -- areas and bus (P3) ------------------------------------------------
     BUS_RADIUS = 3.0        # m, how close to the stop the player must be
@@ -304,8 +312,24 @@ class Game:
     GROW_FROM = 0.6         # this month's new rice mesh starts at this size and reaches 1
     SKY_VIEW = (48, 46)     # camera pitch (deg) and distance (m) over the paddies
 
+    def occluders(self):
+        """What can shade a tile: everything except the rice itself, the ground and the moving actors."""
+        skip = {id(i) for i in (self.scene.ground, self.player.inst, self.dog.inst, self.ball.inst, self.merchant)}
+        skip |= {id(i) for i in self.farm_view.crop_inst.values()}
+        return [i for i in self.everything + self.farm_view.instances() if id(i) not in skip]
+
+    def measure_sunlight(self):
+        if self.meter is None:
+            return None
+        sun = self.meter.measure(self.occluders(), self.farm.tiles)
+        print(f"sunlight: {len(sun)} tiles in {self.meter.took:.2f} s, "
+              f"min {sun.min():.0%} mean {sun.mean():.0%} max {sun.max():.0%}, "
+              f"under 60%: {(sun < 0.6).sum()} tiles")
+        return sun
+
     def pass_month(self):
         """The month itself, without any show (F7 debug uses it too). (old month, grown tiles, events)"""
+        self.measure_sunlight()                  # this month's sunlight, just before the rice grows
         changed = self.farm.advance_month() if self.farm else []
         for t in changed:
             self.farm_view.refresh(t)
@@ -640,6 +664,23 @@ class Game:
             return None
         return (c[0] / c[3] + 1) / 2 * W, (1 - c[1] / c[3]) / 2 * H
 
+    def draw_sun_overlay(self, view, proj):
+        """P3 (F6): measured sunlight on the tiles near the player, red (shade) -> yellow -> green (sun)."""
+        h, p = self.hud, self.player.pos
+        if not self.farm or self.area not in (None, "farm"):
+            return
+        for t in self.farm.near(p[0], p[2], 18.0):
+            s = self.world_to_screen((t.center[0], 0.4, t.center[1]), view, proj)
+            if s is None or not (0 <= s[0] <= W and 0 <= s[1] <= H):
+                continue
+            v = t.sunlight
+            col = (1.0, 0.25 + 0.75 * v / 0.5, 0.2, 1) if v < 0.5 else (1.0 - (v - 0.5) / 0.5 * 0.7, 1.0, 0.3, 1)
+            label = f"{v:.0%}"
+            w, th = h.text_size(label, 16)
+            h.rect(s[0] - w / 2 - 4, s[1] + 10, w + 8, th + 2, (0, 0, 0, 0.55))
+            h.text(label, s[0], s[1] + 11, 16, col, center=True)
+        h.text("F6: 일조량 표시 (빨강 그늘 -> 초록 양지)", W - 330, H - 34, 16, (1, 1, 0.8, 0.9))
+
     def draw_debug_overlay(self, view, proj):
         """P3 debug (F2): tile numbers near the player, compass labels, position, draw counts.
         Only for talking about the scene while developing; turn off or remove at the end."""
@@ -688,6 +729,8 @@ class Game:
             return
         if self.debug_overlay:
             self.draw_debug_overlay(view, proj)
+        if self.sun_overlay:
+            self.draw_sun_overlay(view, proj)
         h.rect(16, 16, 330, 84, (0.05, 0.08, 0.06, 0.55))
         place = {"farm": "농장", "village": "마을"}.get(self.area, "")
         h.text(f"{self.calendar.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
@@ -897,6 +940,11 @@ def main():
                     game.pixel_on = not game.pixel_on
                 elif e.key == pygame.K_F5:                    # P3: toon shading on/off
                     game.renderer.toon = not game.renderer.toon
+                elif e.key == pygame.K_F6 and game.meter is not None:   # P3: measured sunlight per tile
+                    game.sun_overlay = not game.sun_overlay
+                    if game.sun_overlay:
+                        sun = game.measure_sunlight()
+                        game.say(f"일조량 측정 {game.meter.took:.2f}초: 평균 {sun.mean():.0%}, 최저 {sun.min():.0%}")
                 elif e.key == pygame.K_F7 and game.farm and game.sleep is None:      # P3 debug: one month passes (until sleeping exists)
                     t0 = time.time()
                     _, changed, _ = game.pass_month()

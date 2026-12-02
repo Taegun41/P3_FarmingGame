@@ -48,6 +48,7 @@ from rendering.critters import Swarm
 from rendering.rain import Rain
 from rendering.intro import Intro
 from rendering.water import make_lake
+from rendering.village import build_house, build_plaza, house_box, ring_spot
 
 W, H = 1280, 720
 HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
@@ -192,6 +193,22 @@ class Game:
                                                      tuple(w.get("height", (7, 10))), w.get("color", "#2c4a2a"),
                                                      gaps=fo.get("keepOut", ()))))
                 self.forest_trees = len(trees)
+        # P3: the village (village.json "village"): a round plaza and buildings assembled from Quaternius
+        # Medieval Village pieces around it, each building merged into a few meshes (static batching)
+        vc = d.get("village")
+        self.village_spots = {}                  # building id -> (name, npc spot x, z, heading)
+        if vc:
+            c = vc["center"]
+            extra += build_batches(build_plaza(c, vc.get("plaza", 16)), c, 1, "plaza")
+            for b in vc["buildings"]:
+                x, z, hd = ring_spot(c, vc.get("ring", 29), b["angle"])
+                w, dd = b["size"]
+                parts = build_house(x, z, hd, w, dd, b.get("floors", 1), b.get("style", "plaster"),
+                                    b.get("chimney", False))
+                extra += build_batches(parts, (x, z), 1, b["id"])
+                scene.colliders.append(house_box(x, z, hd, w, dd, b.get("floors", 1)))
+                front = dd / 2 + 2.5                     # NPC stands in front of the door, on the plaza side
+                self.village_spots[b["id"]] = (b["name"], x + math.sin(hd) * front, z + math.cos(hd) * front, hd)
         # P3: distant scenery per area (a ring of low mountains around the farm), one mesh each
         for a in (self.areas or {}).values():
             m = a.get("mountains")

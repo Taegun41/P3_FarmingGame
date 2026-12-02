@@ -1,0 +1,614 @@
+{
+ "_comment": "P3 마을: scene.json(팩 원본)의 땅·해·카메라 설정만 가져오고 건물은 새로. 원형 광장 둘레에 건물을 rendering/village.py가 조각으로 조립한다. angle: 동쪽 0, 북쪽 90 (도). npc: 건물 앞 광장 쪽 NPC 자리(C-1에서 사용).",
+ "kitScale": {
+  "mini-characters": 2.2,
+  "cube-pets": 0.55,
+  "city-kit-suburban": 6.0,
+  "car-kit": 1.4,
+  "nature-kit": 3.0,
+  "city-kit-roads": 8.0,
+  "city-kit-commercial": 8.0
+ },
+ "ground": {
+  "size": 160,
+  "color": "#7cb85a"
+ },
+ "sun": {
+  "direction": [
+   -0.45,
+   -1.0,
+   -0.35
+  ],
+  "color": [
+   1.0,
+   0.95,
+   0.85
+  ],
+  "intensity": 2.0
+ },
+ "camera": {
+  "yaw": 0
+ },
+ "player": {
+  "model": "mini-characters/character-male-a.glb",
+  "pos": [
+   40,
+   0,
+   4
+  ],
+  "rotY": -90
+ },
+ "dog": {
+  "model": "cube-pets/animal-dog.glb",
+  "pos": [
+   42,
+   0,
+   5
+  ],
+  "home": [
+   42,
+   0,
+   5
+  ],
+  "wanderRadius": 3
+ },
+ "village": {
+  "center": [
+   0,
+   0
+  ],
+  "plaza": 16,
+  "ring": 29,
+  "buildings": [
+   {
+    "id": "hall",
+    "name": "마을 회관",
+    "angle": 90,
+    "size": [
+     8,
+     10
+    ],
+    "floors": 2,
+    "style": "brick"
+   },
+   {
+    "id": "nh",
+    "name": "농협",
+    "angle": 45,
+    "size": [
+     8,
+     8
+    ],
+    "floors": 1,
+    "style": "base"
+   },
+   {
+    "id": "junk",
+    "name": "고물상",
+    "angle": 135,
+    "size": [
+     6,
+     8
+    ],
+    "floors": 1,
+    "style": "brick",
+    "chimney": true
+   },
+   {
+    "id": "bank",
+    "name": "은행",
+    "angle": 180,
+    "size": [
+     8,
+     10
+    ],
+    "floors": 2,
+    "style": "plaster"
+   },
+   {
+    "id": "realtor",
+    "name": "공인중개사",
+    "angle": 225,
+    "size": [
+     6,
+     6
+    ],
+    "floors": 1,
+    "style": "plaster"
+   },
+   {
+    "id": "mart",
+    "name": "동네 슈퍼",
+    "angle": 270,
+    "size": [
+     6,
+     8
+    ],
+    "floors": 1,
+    "style": "base"
+   },
+   {
+    "id": "kim",
+    "name": "김씨네 집",
+    "angle": 315,
+    "size": [
+     6,
+     6
+    ],
+    "floors": 1,
+    "style": "plaster",
+    "chimney": true
+   }
+  ]
+ },
+ "props": [
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    20,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    28,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    36,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    44,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    52,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    60,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    68,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-roads/road-straight.glb",
+   "pos": [
+    76,
+    -0.08,
+    0
+   ],
+   "rotY": 90
+  },
+  {
+   "model": "city-kit-commercial/detail-awning.glb",
+   "pos": [
+    44,
+    0,
+    -5.5
+   ],
+   "rotY": 0
+  },
+  {
+   "model": "car-kit/van.glb",
+   "pos": [
+    52,
+    0,
+    1.5
+   ],
+   "rotY": -90
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    38.1,
+    0,
+    -22.0
+   ],
+   "rotY": 0
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    41.5,
+    0,
+    -31.3
+   ],
+   "rotY": 47
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    31.1,
+    0,
+    -31.1
+   ],
+   "rotY": 94
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    32.0,
+    0,
+    -41.0
+   ],
+   "rotY": 141
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    22.0,
+    0,
+    -38.1
+   ],
+   "rotY": 188
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    20.3,
+    0,
+    -47.9
+   ],
+   "rotY": 235
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    11.4,
+    0,
+    -42.5
+   ],
+   "rotY": 282
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    7.2,
+    0,
+    -51.5
+   ],
+   "rotY": 329
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    0.0,
+    0,
+    -44.0
+   ],
+   "rotY": 16
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    -6.3,
+    0,
+    -51.6
+   ],
+   "rotY": 63
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    -11.4,
+    0,
+    -42.5
+   ],
+   "rotY": 110
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    -19.5,
+    0,
+    -48.2
+   ],
+   "rotY": 157
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    -22.0,
+    0,
+    -38.1
+   ],
+   "rotY": 204
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    -31.3,
+    0,
+    -41.5
+   ],
+   "rotY": 251
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    -31.1,
+    0,
+    -31.1
+   ],
+   "rotY": 298
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    -41.0,
+    0,
+    -32.0
+   ],
+   "rotY": 345
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    -38.1,
+    0,
+    -22.0
+   ],
+   "rotY": 32
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    -47.9,
+    0,
+    -20.3
+   ],
+   "rotY": 79
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    -42.5,
+    0,
+    -11.4
+   ],
+   "rotY": 126
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    -51.5,
+    0,
+    -7.2
+   ],
+   "rotY": 173
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    -44.0,
+    0,
+    -0.0
+   ],
+   "rotY": 220
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    -51.6,
+    0,
+    6.3
+   ],
+   "rotY": 267
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    -42.5,
+    0,
+    11.4
+   ],
+   "rotY": 314
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    -48.2,
+    0,
+    19.5
+   ],
+   "rotY": 1
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    -38.1,
+    0,
+    22.0
+   ],
+   "rotY": 48
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    -41.5,
+    0,
+    31.3
+   ],
+   "rotY": 95
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    -31.1,
+    0,
+    31.1
+   ],
+   "rotY": 142
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    -32.0,
+    0,
+    41.0
+   ],
+   "rotY": 189
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    -22.0,
+    0,
+    38.1
+   ],
+   "rotY": 236
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    -20.3,
+    0,
+    47.9
+   ],
+   "rotY": 283
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    -11.4,
+    0,
+    42.5
+   ],
+   "rotY": 330
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    -7.2,
+    0,
+    51.5
+   ],
+   "rotY": 17
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    -0.0,
+    0,
+    44.0
+   ],
+   "rotY": 64
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    6.3,
+    0,
+    51.6
+   ],
+   "rotY": 111
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    11.4,
+    0,
+    42.5
+   ],
+   "rotY": 158
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    19.5,
+    0,
+    48.2
+   ],
+   "rotY": 205
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    22.0,
+    0,
+    38.1
+   ],
+   "rotY": 252
+  },
+  {
+   "model": "quaternius-nature/CommonTree_3.gltf",
+   "pos": [
+    31.3,
+    0,
+    41.5
+   ],
+   "rotY": 299
+  },
+  {
+   "model": "quaternius-nature/Pine_1.gltf",
+   "pos": [
+    31.1,
+    0,
+    31.1
+   ],
+   "rotY": 346
+  },
+  {
+   "model": "quaternius-nature/Pine_2.gltf",
+   "pos": [
+    41.0,
+    0,
+    32.0
+   ],
+   "rotY": 33
+  },
+  {
+   "model": "quaternius-nature/CommonTree_1.gltf",
+   "pos": [
+    38.1,
+    0,
+    22.0
+   ],
+   "rotY": 80
+  },
+  {
+   "model": "quaternius-nature/CommonTree_2.gltf",
+   "pos": [
+    47.9,
+    0,
+    20.3
+   ],
+   "rotY": 127
+  }
+ ]
+}

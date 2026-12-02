@@ -234,7 +234,7 @@ class Game:
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
         self.fps = 0.0
         self.pixel = PixelPass(W, H, scale=4)    # P3: pixel-art post-process (F4), from P2 pixel.js
-        self.pixel_on = True
+        self.pixel_on = False                    # P3: off by default (F4 turns it on); see commit message
         self.renderer.toon = True                # P3: toon shading (F5)
         # P3 core technique: sunlight per farm tile measured with the shadow map (rendering/sunlight.py)
         self.sun_overlay = False                 # F6: show the measured sunlight on the tiles

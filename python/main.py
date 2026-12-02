@@ -31,6 +31,7 @@ from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
 from logic.farm import TOOLS, Farm
+from logic.economy import Economy
 from logic.inventory import Inventory
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
@@ -186,7 +187,8 @@ class Game:
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
-        self.month, self.money = 3, 1_000_000    # placeholders until the turn and economy steps
+        self.month = 3                           # placeholder until the turn step
+        self.economy = Economy(1_000_000)        # P3: money (debt and interest come later)
         self.hud = Hud(W, H)
         self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
@@ -496,7 +498,7 @@ class Game:
             self.draw_debug_overlay(view, proj)
         h.rect(16, 16, 330, 84, (0.05, 0.08, 0.06, 0.55))
         place = {"farm": "농장", "village": "마을"}.get(self.area, "")
-        h.text(f"{self.month}월   돈 {self.money:,}원", 28, 22, 22)
+        h.text(f"{self.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
         if place:
             h.text(place, 300, 24, 18, (0.8, 1.0, 0.8, 1))
         if self.farm:

@@ -1,0 +1,46 @@
+"""낮과 밤의 빛 (P3): 시각에 따라 렌더러의 해 방향, 햇빛 색, 하늘·땅 주변광, 안개(=배경)색을 바꾼다.
+
+셰이더는 그대로 두고 렌더러가 매 프레임 읽는 값만 바꾼다. 해의 위치는 logic/daycycle.py.
+밤에는 해 대신 약한 푸른 달빛 하나(서쪽 높은 곳)를 남겨 화면이 완전히 깜깜하지 않게 한다.
+"""
+import numpy as np
+
+from logic.daycycle import elevation, sun_position
+
+WARM = np.array([1.0, 0.55, 0.32])                 # 해 뜰 녘·질 녘 햇빛
+MOON_DIR = np.array([0.35, -1.0, 0.25])            # 빛이 향하는 방향
+MOON_COLOR = np.array([0.22, 0.28, 0.45]) * 0.55
+NIGHT_SKY = np.array([0.08, 0.10, 0.22])
+NIGHT_GROUND = np.array([0.04, 0.04, 0.06])
+NIGHT_FOG = np.array([0.05, 0.07, 0.15])
+DUSK_FOG = np.array([0.95, 0.62, 0.45])
+
+
+class Sky:
+    def __init__(self, renderer):
+        r = self.renderer = renderer
+        self.base = (r.sun_dir.copy(), r.sun_color.copy(), r.sky.copy(), r.ground_ambient.copy(),
+                     np.array(r.fog, float).copy())
+
+    def apply(self, hour):
+        r = self.renderer
+        _, sun_c, sky, ground, fog = self.base
+        e = elevation(hour)
+        light = min(1.0, e * 3.0)                              # 해가 조금만 떠도 밝아진다
+        warm = 1.0 - min(1.0, e * 2.2)                         # 지평선 근처일수록 주황
+        pos = sun_position(hour)
+        if pos is not None and light > 0.02:
+            r.sun_dir = -np.array(pos)
+            r.sun_color = sun_c * light * (WARM * warm + (1 - warm)) + MOON_COLOR * (1 - light)
+        else:
+            r.sun_dir = MOON_DIR / np.linalg.norm(MOON_DIR)
+            r.sun_color = MOON_COLOR.copy()
+        r.sky = NIGHT_SKY + (sky - NIGHT_SKY) * light
+        r.ground_ambient = NIGHT_GROUND + (ground - NIGHT_GROUND) * light
+        day_fog = fog + (DUSK_FOG - fog) * warm * 0.6
+        r.fog = NIGHT_FOG + (day_fog - NIGHT_FOG) * light
+
+    def reset(self):
+        r = self.renderer
+        d, c, s, g, f = self.base
+        r.sun_dir, r.sun_color, r.sky, r.ground_ambient, r.fog = d.copy(), c.copy(), s.copy(), g.copy(), f.copy()

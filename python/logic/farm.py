@@ -7,6 +7,7 @@
 
 농장 구역 전체를 4 m 격자로 덮고, 제외 영역(호수, 도로, 울타리 안 마당)에는 칸이 없다.
 울타리 안 논(plots)은 처음부터 정리돼 있고 fenced = True (야생 동물 로직에서 안전한 칸).
+모심기는 볍씨 1개를 쓰고, 수확한 정상 이삭은 벼로 인벤토리에 들어간다(logic/inventory.py).
 행동마다 행동력을 쓴다. 한 달에 AP_MAX, 잠들면 회복(6단계), 그 전까지 F9 디버그 회복.
 칸 찾기는 균일 격자(W10): 칸 번호 = floor((x - 원점) / 칸 크기), O(1).
 이 모듈은 OpenGL과 pygame을 모른다.
@@ -70,8 +71,8 @@ class Farm:
     AP_MAX = 10
     REACH = 1.6        # m, 플레이어 앞 이만큼 떨어진 점이 든 칸을 대상으로
 
-    def __init__(self, cfg, crops=None):
-        """crops = data/crops.json (벼 수치). cfg = farm.json의 "farm":
+    def __init__(self, cfg, crops=None, inventory=None):
+        """crops = data/crops.json (벼 수치). inventory = logic.inventory.Inventory (볍씨·벼). cfg = farm.json의 "farm":
         origin, tile, cols, rows: 격자 / plots: 처음부터 정리된 논 [x0, z0, x1, z1]
         fence: 울타리 [x0, z0, x1, z1] (그 안에서 plots 밖은 마당이라 칸 없음)
         exclude: 칸을 두지 않을 사각형들 (호수, 도로) / lake도 자동으로 제외
@@ -112,6 +113,7 @@ class Farm:
                 self.tiles.append(t)
         self.ap = self.AP_MAX
         self.crops = crops or {}
+        self.inventory = inventory
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
@@ -136,6 +138,8 @@ class Farm:
         if tile.state not in ACTIONS:
             return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
         need, _, cost, verb, hits = ACTIONS[tile.state]
+        if tool == need == "seed" and self.inventory is not None and self.inventory.count("seed") < 1:
+            return False, "볍씨가 없어요 (상인에게 사세요)"
         if tool != need:
             name = TOOL_NAME[need]
             return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"
@@ -155,6 +159,8 @@ class Farm:
         if tile.progress < hits:
             return True, f"{verb} {tile.progress}/{hits}! 남은 행동력 {self.ap}", False
         msg = f"{verb} 완료! 남은 행동력 {self.ap}"
+        if nxt == PLANTED and self.inventory is not None:    # 모심기는 볍씨 1개 (check에서 개수 확인)
+            self.inventory.take("seed", 1)
         if nxt == PLANTED and "rice" in self.crops:          # 모심기: 칸마다 벼 L-시스템을 만든다
             tile.crop = RiceCrop(self.crops["rice"], seed=tile.number * 7919 + 17)
             tile.crop.plant(tile.sunlight)
@@ -162,7 +168,9 @@ class Farm:
             c = tile.crop.counts()
             for k in self.harvested:
                 self.harvested[k] += c[k]
-            msg = f"수확! 정상 이삭 {c['ok']}개 (쭉정이 {c['empty']}, 쓰러짐 {c['lodged']}) 남은 행동력 {self.ap}"
+            if self.inventory is not None:
+                self.inventory.add("rice", c["ok"])            # 팔 수 있는 것은 정상 이삭만
+            msg = f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty']}, 쓰러짐 {c['lodged']}) 남은 행동력 {self.ap}"
             tile.crop = None
         tile.state, tile.progress = nxt, 0
         return True, msg, True

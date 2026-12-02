@@ -31,6 +31,7 @@ from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
 from logic.farm import TOOLS, Farm
+from logic.inventory import Inventory
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_fence, build_forest
@@ -138,7 +139,10 @@ class Game:
         crops_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "crops.json")
         with open(crops_path, encoding="utf-8") as f:
             crops = json.load(f)                 # P3: rice numbers (from Project 2 config.js)
-        self.farm = Farm(fc, crops) if fc else None
+        with open(os.path.join(os.path.dirname(crops_path), "items.json"), encoding="utf-8") as f:
+            self.items = json.load(f)            # P3: item names, prices, starting inventory
+        self.inventory = Inventory(self.items["start"])
+        self.farm = Farm(fc, crops, self.inventory) if fc else None
         self.farm_view = None
         extra = []
         if self.farm:

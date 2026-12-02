@@ -1,0 +1,8 @@
+{
+  "start": { "seed": 20, "rice": 0 },
+  "items": {
+    "rice": { "name": "벼", "unit": "개", "sell": 500 },
+    "seed": { "name": "볍씨", "unit": "개", "buy": 2000 }
+  },
+  "shop": { "seedPack": 10 }
+}

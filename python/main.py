@@ -46,6 +46,7 @@ from rendering.sky import Sky
 from rendering.sunlight import SunlightMeter
 from rendering.critters import Swarm
 from rendering.rain import Rain
+from rendering.intro import Intro
 from rendering.water import make_lake
 
 W, H = 1280, 720
@@ -206,15 +207,25 @@ class Game:
         self.message, self.message_t = "", 0.0   # short result message
         self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
+        self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
+        with open(os.path.join(os.path.dirname(crops_path), "loans.json"), encoding="utf-8") as f:
+            self.loans = json.load(f)            # P3: settlement loans = difficulty (A easy, B normal, C hard)
+        self.last_interest = 0
         self.sky = Sky(self.renderer)            # P3: day and night light for the time-lapse
         self.house = d.get("house")              # P3: {"door": [x, z], "reach": m}, E there = sleep a month
         self.sleep = None                        # P3: time-lapse in progress (see start_sleep)
         self.swarm = Swarm(scene, self.renderer)  # P3: caterpillars and sparrows on event days
         self.rain = Rain()                       # P3: heavy rain particles
+        # P3: opening (stock crash -> choose a loan -> down from the sky to the bus stop). Esc skips.
+        # CG_INTRO=0 starts at the bus stop with loan CG_LOAN (default A), for testing.
+        self.intro = None
+        if self.farm and os.environ.get("CG_INTRO", "1") != "0":
+            self.intro = Intro(self, self.loans)
+        else:
+            self.economy.take_loan(self.loans["loans"][os.environ.get("CG_LOAN", "A")])
         if self.farm and os.environ.get("CG_EVENTS") == "all":
             self.farm.force_events = True        # test: rain, pests and sparrows every month
             print("CG_EVENTS=all: rain, pests and sparrows every month (test)")
-        self.economy = Economy(1_000_000)        # P3: money (debt and interest come later)
         self.hud = Hud(W, H)
         self.shop_open = False                   # P3: merchant window (E at the merchant)
         self.inv_open = False                    # P3: inventory window (I)
@@ -280,7 +291,7 @@ class Game:
 
     def interact(self):
         """E key: bus at a stop > merchant > work on the farm tile in front > wave like the starter did."""
-        if self.bus_t is not None or self.sleep is not None:
+        if self.bus_t is not None or self.sleep is not None or self.intro is not None:
             return
         if self.shop_open:                       # E again closes the merchant window
             self.shop_open = False
@@ -342,6 +353,7 @@ class Game:
             self.farm_view.refresh(t)
         if self.farm:
             self.farm.refill()
+        self.last_interest = self.economy.month_interest()   # P3: interest is added to the debt
         old = self.calendar.month
         self.calendar.next_month()
         return old, changed, (self.farm.events if self.farm else [])
@@ -422,7 +434,8 @@ class Game:
         elif s["phase"] == "in2":
             self.sleep = None
             n = len(s["tiles"])
-            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "") + "행동력 회복", 3.0)
+            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "")
+                     + f"이자 {self.last_interest:,}원이 빚에 붙었어요", 3.5)
             print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
 
     def play_event(self, e, day):
@@ -450,6 +463,8 @@ class Game:
         """Center of the shadow map: the player, or the paddies during the time-lapse."""
         if self.sleep is not None and self.sleep["phase"] in ("in", "days", "out2"):
             return self.cam.target
+        if self.intro is not None:
+            return self.cam.target
         return self.player.pos
 
     # -- merchant and inventory windows (P3) -----------------------------------------------
@@ -464,6 +479,10 @@ class Game:
             pack = self.items["shop"]["seedPack"]
             ok, cost = eco.buy(inv, it, "seed", pack)
             self.say(f"볍씨 {pack}개를 {cost:,}원에 샀어요" if ok else f"돈이 모자라요 ({cost:,}원 필요)")
+        elif k in (2, 3):                             # repay 100,000 won, or as much as possible
+            pay = eco.repay(100_000 if k == 2 else None)
+            self.say(f"빚 {pay:,}원을 갚았어요 (남은 빚 {eco.debt:,}원)" if pay else
+                     ("갚을 빚이 없어요" if eco.debt == 0 else "갚을 돈이 없어요"))
         else:
             return
         self.sound.play("select")
@@ -608,14 +627,17 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
-        if self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None:
-            move = move * 0                           # P3: bus, tool swing, shop window, sleeping
+        if (self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None
+                or self.intro is not None):
+            move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
         self.update_bus(dt)
         self.update_swing(dt)
         self.update_sleep(dt)
+        if self.intro is not None:
+            self.intro.update(dt)
         ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
         if ex and self.bus_t is None and self.sleep is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
@@ -624,7 +646,7 @@ class Game:
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         if self.merchant is not None and self.merchant.animator:
             self.merchant.animator.update(dt)
-        if self.shop_open or self.sleep is not None:
+        if self.shop_open or self.sleep is not None or self.intro is not None:
             self.hint = ""
         elif self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
@@ -644,7 +666,7 @@ class Game:
                 self.walk_target = None
         self.dog.update(dt, self.player.pos)
         self.ball.update(dt, self.scene.colliders)
-        if self.sleep is None:                        # P3: the time-lapse moves the camera itself
+        if self.sleep is None and self.intro is None:  # P3: the time-lapse and the opening move the camera
             self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
         f = self.cam.forward_xz()
@@ -655,6 +677,9 @@ class Game:
         farm_insts = self.farm_view.instances() if self.farm_view else []
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
+        if self.intro is not None and self.intro.hide_actors:   # P3: the player arrives with the bus
+            gone = (self.player.inst, self.dog.inst, self.ball.inst)
+            visible = [i for i in visible if all(i is not g for g in gone)]
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)
@@ -755,20 +780,26 @@ class Game:
             self.draw_sleep()
             h.end()
             return
+        if self.intro is not None:                    # P3: opening screens
+            self.intro.draw(h, W, H)
+            h.end()
+            return
         if self.debug_overlay:
             self.draw_debug_overlay(view, proj)
         if self.sun_overlay:
             self.draw_sun_overlay(view, proj)
-        h.rect(16, 16, 330, 84, (0.05, 0.08, 0.06, 0.55))
+        h.rect(16, 16, 330, 110, (0.05, 0.08, 0.06, 0.55))
         place = {"farm": "농장", "village": "마을"}.get(self.area, "")
         h.text(f"{self.calendar.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
         if place:
             h.text(place, 300, 24, 18, (0.8, 1.0, 0.8, 1))
+        eco = self.economy
+        h.text(f"빚 {eco.debt:,}원 (월 {eco.rate * 100:g}%)", 28, 56, 18, (1.0, 0.7, 0.6, 1))
         if self.farm:
             ap, mx = self.farm.ap, self.farm.AP_MAX
-            h.text(f"행동력 {ap}/{mx}", 28, 60, 18)
+            h.text(f"행동력 {ap}/{mx}", 28, 86, 18)
             for k in range(mx):
-                h.rect(140 + k * 18, 64, 13, 18, (0.98, 0.78, 0.2, 1.0) if k < ap else (1, 1, 1, 0.18))
+                h.rect(140 + k * 18, 90, 13, 18, (0.98, 0.78, 0.2, 1.0) if k < ap else (1, 1, 1, 0.18))
         n, s, gap = len(TOOLS), 68, 8                 # hotbar
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
         for k, (_, name) in enumerate(TOOLS):
@@ -844,7 +875,7 @@ class Game:
         rice, sell = inv.count("rice"), it["rice"]["sell"]
         pack = self.items["shop"]["seedPack"]
         cost = pack * it["seed"]["buy"]
-        w, hh = 560, 236
+        w, hh = 560, 300
         x, y = (W - w) / 2, (H - hh) / 2 - 30
         h.rect(x, y, w, hh, self.PANEL)
         h.frame(x, y, w, hh, 3, self.GOLD)
@@ -854,6 +885,10 @@ class Game:
                x + 24, y + 72, 20, (1, 1, 1, 1) if rice else self.DIM)
         h.text(f"2   볍씨 {pack}개 사기    {cost:,}원   (가진 볍씨 {inv.count('seed')}개)",
                x + 24, y + 112, 20, (1, 1, 1, 1) if money >= cost else self.DIM)
+        debt = self.economy.debt
+        h.text(f"3   빚 100,000원 갚기    (남은 빚 {debt:,}원)", x + 24, y + 152, 20,
+               (1, 1, 1, 1) if debt and money else self.DIM)
+        h.text(f"4   가진 돈으로 빚 최대한 갚기", x + 24, y + 192, 20, (1, 1, 1, 1) if debt and money else self.DIM)
         h.text("E / Esc: 닫기", x + 24, y + hh - 40, 16, (1, 1, 1, 0.6))
 
 
@@ -944,8 +979,12 @@ def main():
             if e.type == pygame.QUIT:
                 running = False
             elif e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
-                if not game.close_panel():           # P3: Esc closes a window first
+                if game.intro is not None:           # P3: Esc skips the opening
+                    game.intro.skip()
+                elif not game.close_panel():         # P3: Esc closes a window first
                     running = False
+            elif e.type == pygame.KEYDOWN and game.intro is not None:
+                game.intro.on_key(e.key)             # P3: opening (choose a loan)
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_b:
                     game.show_boxes = not game.show_boxes

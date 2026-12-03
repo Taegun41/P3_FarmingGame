@@ -40,7 +40,7 @@ from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_fence, build_forest
-from rendering.hud import Hud
+from rendering.hud import UI_DIR, Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
 from rendering.sky import Sky
@@ -1072,13 +1072,8 @@ class Game:
                 h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
                        x + s - 30, y0 + 4, 13, (0.6, 0.25, 0.1, 1), shadow=False)
             have = self.inventory.count(key)          # P3: tools must be bought; dim when not owned
-            h.text(name, x + s / 2, y0 + s / 2 + 4, 17 if len(name) < 4 else 15,
-                   self.INK if have else (0.3, 0.19, 0.14, 0.35), center=True, middle=True, shadow=False)
-            if key == "seed" or key in SCARECROWS:    # seed / scarecrows left, bottom right of the slot
-                c = str(have)
-                cw, _ = h.text_size(c, 14)
-                h.text(c, x + s - cw - 7, y0 + s - 20, 14, (0.75, 0.2, 0.1, 1) if c == "0" else self.INK, shadow=False)
-            elif not have:
+            self.draw_item(key, x - 1, y0 - 1, s, dim=not have)   # icon (or name) and count, like the inventory
+            if not have and self.items["items"][key].get("tool"):
                 h.text("없음", x + s / 2, y0 + s - 18, 12, (0.75, 0.2, 0.1, 0.9), center=True, shadow=False)
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
@@ -1125,7 +1120,7 @@ class Game:
         """P3: clock at the top right (instead of action points). The dial and hands are dots, like the opening chart."""
         h = self.hud
         minute = self.farm.minute
-        cx, cy, r = W - 82, 86, 54
+        cx, cy, r = 80, 200, 54                              # P3: on the left, under the money and debt panel
         h.rect(cx - r - 10, cy - r - 10, 2 * r + 20, 2 * r + 48, (0.05, 0.08, 0.06, 0.55))
         for k in range(60):                                  # rim
             a = k / 60 * 2 * math.pi
@@ -1207,7 +1202,7 @@ class Game:
         h.text(f"E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 250, y + hh - 34, 16, (1, 1, 1, 0.6))
 
     # P3: inventory window = an 8 x 4 grid of slots (ElvGames pixel-art UI), click a slot to hold it
-    INV_COLS, INV_ROWS, SLOT, SLOT_GAP = 8, 4, 60, 4
+    INV_COLS, INV_ROWS, SLOT, SLOT_GAP = 8, 4, 70, 4   # slot = 20 px picture x 3.5, icons 32 px x 2
     INK = (0.30, 0.19, 0.14, 1)                  # dark brown text on the cream UI
     UI = "elv-inventory/"
 
@@ -1219,7 +1214,7 @@ class Game:
     def inventory_rect(self):
         c, r, s, g = self.INV_COLS, self.INV_ROWS, self.SLOT, self.SLOT_GAP
         gw, gh = c * (s + g) - g, r * (s + g) - g
-        w, hh = gw + 60, gh + 150
+        w, hh = gw + 60, gh + 94
         return (W - w) / 2, (H - hh) / 2 - 20, w, hh
 
     def held_key(self):
@@ -1260,23 +1255,33 @@ class Game:
         for n, key in enumerate(slots):
             i, j = n % self.INV_COLS, n // self.INV_COLS
             sx, sy = x + 30 + i * (s + g), y + 64 + j * (s + g)
-            h.draw_image(self.UI + "Inventory_Slot.png", sx, sy, 3)
+            h.draw_image(self.UI + "Inventory_Slot.png", sx, sy, 3.5)
             if key is None:
                 continue
-            info = self.items["items"][key]
-            name = info["name"].replace("허수아비", "허수")
-            h.text(name, sx + s / 2, sy + s / 2 - 6, 13 if len(name) > 3 else 15, self.INK, center=True, middle=True,
-                   shadow=False)
-            cnt = str(self.inventory.count(key))
-            cw, _ = h.text_size(cnt, 14)
-            h.text(cnt, sx + s - cw - 6, sy + s - 22, 14, self.INK, shadow=False)
+            self.draw_item(key, sx, sy, s)
             if key == held:
-                h.draw_image(self.UI + "Inventory_select.png", sx, sy, 3)
-        info = self.items["items"].get(held, {})
-        foot = f"손에 든 것: {info.get('name', '-')}  ({self.inventory.count(held)}{info.get('unit', '')})"
-        h.text(foot, x + 30, y + hh - 74, 17, self.INK, shadow=False)
-        h.text("칸을 누르면 손에 들어요 (도구 · 볍씨 · 허수아비)", x + 30, y + hh - 46, 14,
-               (0.3, 0.19, 0.14, 0.75), shadow=False)
+                h.draw_image(self.UI + "Inventory_select.png", sx, sy, 3.5)
+
+    def icon_of(self, key):
+        """assets/ui path of an item's icon, or None (then its name is written instead)."""
+        rel = self.items["items"].get(key, {}).get("icon")
+        return rel if rel and os.path.isfile(os.path.join(UI_DIR, rel)) else None
+
+    def draw_item(self, key, sx, sy, s, dim=False):
+        """P3: one item in a slot: its icon (x2) or its name, and the count for things that stack."""
+        h, info = self.hud, self.items["items"][key]
+        ink = (0.3, 0.19, 0.14, 0.35) if dim else self.INK
+        icon = self.icon_of(key)
+        if icon:
+            h.draw_image(icon, sx + s / 2 - 32, sy + s / 2 - 32, 2, (1, 1, 1, 0.35) if dim else (1, 1, 1, 1))
+        else:
+            name = info["name"].replace("허수아비", "허수")
+            h.text(name, sx + s / 2, sy + s / 2 - 4, 13 if len(name) > 3 else 16, ink, center=True, middle=True,
+                   shadow=False)
+        if not info.get("tool"):                     # tools are one of a kind: no count
+            cnt = str(self.inventory.count(key))
+            cw, _ = h.text_size(cnt, 15)
+            h.text(cnt, sx + s - cw - 7, sy + s - 23, 15, (0.75, 0.2, 0.1, 1) if cnt == "0" else ink, shadow=False)
 
     def draw_shop(self):
         h = self.hud

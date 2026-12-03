@@ -1,5 +1,5 @@
 {
-  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6).",
+  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6). icon: assets/ui 아래 아이콘 그림(없으면 이름 글자로).",
   "start": {
     "seed": 0,
     "rice": 0
@@ -13,13 +13,15 @@
     "seed": {
       "name": "볍씨",
       "unit": "개",
-      "buy": 2000
+      "buy": 2000,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png"
     },
     "sickle": {
       "name": "낫",
       "unit": "자루",
       "buy": 0,
-      "tool": true
+      "tool": true,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png"
     },
     "pickaxe": {
       "name": "곡괭이",
@@ -31,7 +33,8 @@
       "name": "괭이",
       "unit": "자루",
       "buy": 0,
-      "tool": true
+      "tool": true,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png"
     },
     "scarecrow_1": {
       "name": "허수아비(하급)",

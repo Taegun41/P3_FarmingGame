@@ -16,6 +16,7 @@
 """
 import math
 import random
+from collections import deque
 
 from logic.lsystem import RIPE_STAGE, STAGES, RiceCrop
 from logic.turn import DAY_START, WORK_END, clock_text
@@ -99,6 +100,7 @@ class Farm:
         within = cfg.get("within")                         # 칸을 둘 범위 (숲 띠 안쪽)
         rng = random.Random(cfg.get("seed", 7))
         self.grid, self.tiles = {}, []
+        self.yard = set()                                  # 칸이 없는 내 마당 자리 (i, j): 울타리를 세울 수 있음
         for j in range(self.rows):
             for i in range(self.cols):
                 x0, z0 = self.ox + i * self.size, self.oz + j * self.size
@@ -108,7 +110,8 @@ class Farm:
                 if plots and inside(plots, cx, cz):
                     state, fenced = CLEARED, True
                 elif fence and inside(fence, cx, cz):
-                    continue                                   # 울타리 안 마당(집 앞, 둘레)
+                    self.yard.add((i, j))                      # 울타리 안 마당(집 앞, 둘레): 칸은 없지만 내 땅
+                    continue
                 else:
                     u, state, fenced = rng.random() * total, WILD_GRASS, False
                     for kind, p in kinds:
@@ -130,8 +133,11 @@ class Farm:
         self.dry_tiles = 0         # 지난달 물을 안 줘서 자라지 않은 칸 수
         self.force_events = False  # 시험용: 폭우·병충해·참새가 매달 온다 (main.py가 CG_EVENTS=all이면 켬)
         self.scarecrows = {}       # 교점 (ci, cj) -> 허수아비 물건 id (data/items.json "scarecrow")
+        self.fences = {}           # 변 ("h"|"v", i, j) -> "fence" | "fence_gate" (처음 울타리는 farm.json "fence")
         self.items = {}            # 물건 정보 (main.py가 data/items.json의 "items"를 넣음, 허수아비 범위)
         self.events = []           # 지난 한 달의 사건: [{"day": 1~10, "kind": "rain"|"pest", "tiles": [번호]}]
+        if fence:                  # 처음 울타리(집 앞)도 같은 울타리 변들: 뽑아서 옮길 수 있다
+            self.start_fences(fence, cfg.get("gate"))
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
     def tile_at(self, x, z):
@@ -205,7 +211,7 @@ class Farm:
             if self.inventory is not None:
                 self.inventory.add("rice", c["ok"])            # 팔 수 있는 것은 정상 이삭만
             eaten = tile.crop.eaten                          # 먹힌 이삭도 빈 이삭(E)이라 쭉정이에서 뺀다
-            bird = f", 참새 {eaten}" if eaten else ""
+            bird = f", 참새·짐승 {eaten}" if eaten else ""
             msg = (f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty'] - eaten}{bird}, 쓰러짐 {c['lodged']}) "
                    f"지금 {self.now()}")
             tile.crop = None
@@ -268,6 +274,114 @@ class Farm:
         self.spend(self.PLACE_MIN)
         return True, f"{self.items.get(kind, {}).get('name', '허수아비')}를 세웠어요. 지금 {self.now()}", kind
 
+    # -- 울타리: 칸과 칸 사이의 변에 세운다 ------------------------------------------
+    # 변 ("h", i, j) = 칸 (i, j-1)과 (i, j) 사이의 가로 변(z = 원점 + j x 칸), ("v", i, j) = 칸 (i-1, j)와 (i, j) 사이의 세로 변.
+    # 울타리 안(tile.fenced)은 맵 바깥에서 칸 격자를 따라 퍼지는 BFS(홍수 채우기)로 정한다:
+    # 울타리와 문은 지나가지 못하는 변이고, 바깥에서 닿지 못하는 칸이 울타리 안이다(문은 사람만 지나간다).
+    FENCES = ("fence", "fence_gate")
+    FENCE_MIN, FENCE_TAKE_MIN = 10, 5
+
+    def edge_target(self, pos, heading):
+        """플레이어 앞 손이 닿는 점에서 가장 가까운 변 (격자 밖이면 None)."""
+        x = (pos[0] + math.sin(heading) * self.REACH - self.ox) / self.size
+        z = (pos[2] + math.cos(heading) * self.REACH - self.oz) / self.size
+        # 바라보는 방향에 수직인 변: 동서를 보면 세로 변(x = 일정), 남북을 보면 가로 변(z = 일정)
+        e = ("v", round(x), math.floor(z)) if abs(math.sin(heading)) > abs(math.cos(heading)) else \
+            ("h", math.floor(x), round(z))
+        _, i, j = e
+        if e[0] == "h" and 0 <= i < self.cols and 0 <= j <= self.rows:
+            return e
+        if e[0] == "v" and 0 <= i <= self.cols and 0 <= j < self.rows:
+            return e
+        return None
+
+    def edge_xz(self, e):
+        """변의 두 끝점 ((x0, z0), (x1, z1))."""
+        kind, i, j = e
+        x, z = self.ox + i * self.size, self.oz + j * self.size
+        return ((x, z), (x + self.size, z)) if kind == "h" else ((x, z), (x, z + self.size))
+
+    def edge_cells(self, e):
+        kind, i, j = e
+        return [(i, j - 1), (i, j)] if kind == "h" else [(i - 1, j), (i, j)]
+
+    def mine(self, cell):
+        """내 땅인 자리: 산 칸, 또는 칸이 없는 집 마당."""
+        t = self.grid.get(cell)
+        return cell in self.yard or (t is not None and t.owned)
+
+    def check_edge(self, e, kind):
+        """(할 수 있나, 안내). kind = 손에 든 울타리 물건 (fence, fence_gate)."""
+        if e in self.fences:
+            name = self.items.get(self.fences[e], {}).get("name", "울타리")
+            if self.tired:
+                return False, TIRED
+            return True, f"E: {name} 뽑기 ({self.FENCE_TAKE_MIN}분)"
+        name = self.items.get(kind, {}).get("name", "울타리")
+        if kind not in self.FENCES or self.inventory is None or self.inventory.count(kind) < 1:
+            return False, f"{name}{josa(name)} 없어요 (마을 고물상에서 사세요)"
+        if not any(self.mine(c) for c in self.edge_cells(e)):
+            return False, "맞닿은 두 칸 중 내 땅이 있어야 세울 수 있어요"
+        if self.tired:
+            return False, TIRED
+        return True, f"E: {name} 세우기 ({self.FENCE_MIN}분)"
+
+    def place_or_take_fence(self, e, kind):
+        """변에 울타리를 세우거나(없으면) 뽑는다(있으면). (성공, 문구) 그 뒤 울타리 안을 다시 정한다."""
+        ok, msg = self.check_edge(e, kind)
+        if not ok:
+            return False, msg
+        if e in self.fences:
+            k = self.fences.pop(e)
+            self.inventory.add(k, 1)
+            self.spend(self.FENCE_TAKE_MIN)
+            msg = f"{self.items.get(k, {}).get('name', '울타리')}를 뽑았어요"
+        else:
+            self.inventory.take(kind, 1)
+            self.fences[e] = kind
+            self.spend(self.FENCE_MIN)
+            msg = f"{self.items.get(kind, {}).get('name', '울타리')}를 세웠어요. 지금 {self.now()}"
+        n = self.update_fenced()
+        return True, f"{msg} (울타리 안 {n}칸)"
+
+    def update_fenced(self):
+        """BFS 홍수 채우기로 tile.fenced를 다시 정한다. 울타리 안 칸 수를 돌려준다."""
+        cols, rows, f = self.cols, self.rows, self.fences
+        seen, queue = set(), deque()
+        for i in range(cols):                       # 바깥에서 들어오는 칸: 그 바깥 변에 울타리가 없으면
+            for j, e in ((0, ("h", i, 0)), (rows - 1, ("h", i, rows))):
+                if e not in f and (i, j) not in seen:
+                    seen.add((i, j))
+                    queue.append((i, j))
+        for j in range(rows):
+            for i, e in ((0, ("v", 0, j)), (cols - 1, ("v", cols, j))):
+                if e not in f and (i, j) not in seen:
+                    seen.add((i, j))
+                    queue.append((i, j))
+        while queue:
+            i, j = queue.popleft()
+            for ni, nj, e in ((i + 1, j, ("v", i + 1, j)), (i - 1, j, ("v", i, j)),
+                              (i, j + 1, ("h", i, j + 1)), (i, j - 1, ("h", i, j))):
+                if 0 <= ni < cols and 0 <= nj < rows and (ni, nj) not in seen and e not in f:
+                    seen.add((ni, nj))
+                    queue.append((ni, nj))
+        for t in self.tiles:
+            t.fenced = (t.i, t.j) not in seen
+        return sum(t.fenced for t in self.tiles)
+
+    def start_fences(self, rect, gate=None):
+        """farm.json "fence" 사각형(격자선 위)을 처음 울타리 변들로 바꾼다. gate = [x_a, x_b]: 남쪽 변의 문 자리."""
+        i0, j0 = round((rect[0] - self.ox) / self.size), round((rect[1] - self.oz) / self.size)
+        i1, j1 = round((rect[2] - self.ox) / self.size), round((rect[3] - self.oz) / self.size)
+        gate_i = math.floor(((gate[0] + gate[1]) / 2 - self.ox) / self.size + 1e-6) if gate else None
+        for i in range(i0, i1):
+            self.fences[("h", i, j0)] = "fence"
+            self.fences[("h", i, j1)] = "fence_gate" if i == gate_i else "fence"
+        for j in range(j0, j1):
+            self.fences[("v", i0, j)] = "fence"
+            self.fences[("v", i1, j)] = "fence"
+        self.update_fenced()
+
     # -- 땅 사기 (공인중개사) ---------------------------------------------------
     def for_sale(self, tile):
         return tile is not None and not tile.owned
@@ -312,7 +426,7 @@ class Farm:
     def now(self):
         return clock_text(self.minute)
 
-    EVENT_DAYS = {"pest": (2, 4), "rain": (3, 6), "bird": (5, 7)}  # 타임랩스 10일 중 사건 날 (연출 약 3일이 10일 안에 끝나게)
+    EVENT_DAYS = {"pest": (2, 4), "rain": (3, 6), "bird": (5, 7), "beast": (6, 8)}  # 타임랩스 10일 중 사건 날 (연출 약 3일이 10일 안에 끝나게)
 
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
@@ -326,7 +440,7 @@ class Farm:
         bird = rng.random() < p.get("birdChance", 0.3)       # 이번 달 참새 떼가 왔나 (이삭이 있는 칸만 피해)
         if self.force_events:
             rain = pest = bird = True
-        changed, hit = [], {"rain": [], "pest": [], "bird": []}
+        changed, hit = [], {"rain": [], "pest": [], "bird": [], "beast": []}
         self.dry_tiles = 0                                   # 물을 안 줘서 이번 달 자라지 않은 칸 수
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None and not t.watered:
@@ -335,8 +449,12 @@ class Farm:
             if t.state == PLANTED and t.crop is not None:
                 sick = t.crop.counts()["sick"]
                 t.crop.guarded = self.guarded(t)
-                t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird)
-                if t.crop.eaten_last:
+                beast = not t.fenced                        # 울타리 밖: 짐승이 늘(100%) 와서 뜯어 먹는다
+                eaten = t.crop.eaten
+                t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird, beast=beast)
+                if beast:
+                    hit["beast"].append(t.number)
+                if t.crop.eaten - eaten - t.crop.beast_last > 0:
                     hit["bird"].append(t.number)
                 if rain:
                     hit["rain"].append(t.number)

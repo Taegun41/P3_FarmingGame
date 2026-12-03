@@ -153,58 +153,46 @@ def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_ou
     return insts
 
 
-def build_fence(scene, rect, gate=None, rel="nature-kit/fence_planks.glb", gate_rel="nature-kit/fence_gate.glb"):
-    """울타리 사각형 rect = [x0, z0, x1, z1]을 따라 판자 울타리를 세운다 (Kenney nature-kit).
-    gate = [x_a, x_b]: 남쪽 변의 문 자리. 문틀(fence_gate에서 문짝을 뺀 것)을 그 폭에 맞춰 세운다.
+FENCE_REL, GATE_REL = "nature-kit/fence_planks.glb", "nature-kit/fence_gate.glb"
+_gate_frame = None
+
+
+def fence_piece(scene, p0, p1, kind):
+    """울타리 한 조각 (Kenney nature-kit 판자 울타리, 또는 문틀)을 변 p0-p1 위에 세운다. -> (Instance, 충돌들)
     조각은 길이 방향으로만 늘여(stretch) 변 길이에 맞추므로 높이는 어디서나 같다.
-    Kenney 울타리 모델은 칸 가장자리(z = -0.5)에 붙어 있어서, 울타리 선이 rect 위에 오도록 그만큼 되돌린다.
-    -> (인스턴스들, 충돌들)"""
-    x0, z0, x1, z1 = rect
-    kit = scene.kit_scale.get(rel.split("/")[0], 1.0)
-    lo, hi = load_model(rel).bounds
-    length = (hi[0] - lo[0]) * kit                               # 조각 하나 길이 (3 m)
+    Kenney 울타리 모델은 칸 가장자리(z = -0.5)에 붙어 있어서, 울타리 선이 변 위에 오도록 그만큼 되돌린다.
+    문(fence_gate)은 문짝 노드를 뺀 문틀이라 늘 열려 있고, 가운데(폭의 30%)는 지나갈 수 있다."""
+    global _gate_frame
+    kit = scene.kit_scale.get(FENCE_REL.split("/")[0], 1.0)
+    lo, hi = load_model(FENCE_REL).bounds
+    length = (hi[0] - lo[0]) * kit                               # 원래 조각 길이 (3 m)
     zoff = (lo[2] + hi[2]) / 2 * kit                             # 모델 안에서 울타리 선의 z (약 -1.4 m)
-    insts, cols = [], []
-
-    def put(model_or_rel, c, fixed, along_x, width):
-        rot = 0 if along_x else 90
-        r = math.radians(rot)
-        dx, dz = -math.sin(r) * zoff, -math.cos(r) * zoff     # 모델 z = zoff 를 울타리 선으로
-        pos = [c + dx, 0, fixed + dz] if along_x else [fixed + dx, 0, c + dz]
-        if isinstance(model_or_rel, str):
-            inst = scene.make({"model": model_or_rel, "pos": pos, "rotY": rot})
-        else:
-            inst = Instance(model_or_rel, pos, rot, kit)
-        inst.stretch = width / length
-        insts.append(inst)
-        return inst
-
-    def run(a, b, fixed, along_x):
-        if b - a < 0.5:
-            return
-        n = max(1, round((b - a) / length))
-        step = (b - a) / n
-        for k in range(n):
-            inst = put(rel, a + step * (k + 0.5), fixed, along_x, step)
-            col = make_collider(inst.name, *inst.aabb(), inst.pos)
-            if col:
-                cols.append(col)
-
-    run(x0, x1, z0, True)                                     # 북
-    if gate:                                                  # 남: 문 자리 양옆 + 문틀
-        run(x0, gate[0], z1, True)
-        run(gate[1], x1, z1, True)
-        w = gate[1] - gate[0]
-        mid = (gate[0] + gate[1]) / 2
-        put(gate_frame(gate_rel), mid, z1, True, w)
-        door = 0.3 * w                                        # 문짝 자리(모델 폭의 30%)는 지나갈 수 있게 비운다
-        for a, b in ((gate[0], mid - door / 2), (mid + door / 2, gate[1])):
-            cols.append(("box", np.array([a, z1 - 0.15]), np.array([b, z1 + 0.15]), 0.9))
+    (x0, z0), (x1, z1) = p0, p1
+    along_x = abs(z1 - z0) < 1e-6
+    width = abs(x1 - x0) + abs(z1 - z0)
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    rot = 0 if along_x else 90
+    r = math.radians(rot)
+    pos = [mx - math.sin(r) * zoff, 0, mz - math.cos(r) * zoff]     # 모델 z = zoff 를 울타리 선으로
+    if kind == "fence_gate":
+        if _gate_frame is None:
+            _gate_frame = gate_frame(GATE_REL)
+        inst = Instance(_gate_frame, pos, rot, kit)
     else:
-        run(x0, x1, z1, True)
-    run(z0, z1, x0, False)                                    # 서
-    run(z0, z1, x1, False)                                    # 동
-    return insts, cols
+        inst = scene.make({"model": FENCE_REL, "pos": pos, "rotY": rot})
+    inst.stretch = width / length
+    if kind == "fence_gate":                                    # 문틀 양옆만 막는다
+        door = 0.3 * width
+        cols = []
+        for a, b in ((-width / 2, -door / 2), (door / 2, width / 2)):
+            if along_x:
+                cols.append(("box", np.array([mx + a, mz - 0.15]), np.array([mx + b, mz + 0.15]), 0.9))
+            else:
+                cols.append(("box", np.array([mx - 0.15, mz + a]), np.array([mx + 0.15, mz + b]), 0.9))
+    else:
+        col = make_collider(inst.name, *inst.aabb(), inst.pos)
+        cols = [col] if col else []
+    return inst, cols
 
 
 def gate_frame(rel):

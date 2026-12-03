@@ -31,7 +31,7 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel, load_model
 from sound import Sound
-from logic.farm import TIRED, TOOLS, Farm
+from logic.farm import TIRED, Farm
 from logic.economy import Economy
 from logic.inventory import Inventory
 from logic import shop as shoplib
@@ -39,7 +39,7 @@ from logic.daycycle import timelapse_hour
 from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
-from rendering.farm_view import FarmView, build_fence, build_forest
+from rendering.farm_view import FarmView, build_forest, fence_piece
 from rendering.hud import UI_DIR, Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
@@ -54,8 +54,9 @@ from rendering.water import make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
 W, H = 1280, 720
-HOTBAR = TOOLS + [("scarecrow", "허수아비")]   # P3: the last slot holds a scarecrow (6 again: next grade)
+HOTBAR_N = 4                                   # P3: four hotbar slots, filled from the inventory (click or drag)
 SCARECROWS = ["scarecrow_1", "scarecrow_2", "scarecrow_3"]
+FENCES = ["fence", "fence_gate"]
 HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
 
@@ -186,7 +187,8 @@ class Game:
         if self.farm:
             self.farm.items = self.items["items"]        # P3: scarecrow ranges
         self.held = HeldItem(self.player.inst, self.renderer, UI_DIR, self.cam)   # P3: item in the right hand
-        self.scare_kind = SCARECROWS[0]          # P3: which scarecrow grade the last hotbar slot holds
+        self.fence_insts = {}                    # P3: edge -> (Instance, colliders), follows farm.fences
+        self.target_edge = None
         self.scare_insts = {}                    # corner -> (Instance, collider)
         self.target_corner = None
         self.farm_view = None
@@ -194,10 +196,7 @@ class Game:
         if self.farm:
             self.farm_view = FarmView(self.farm, scene, self.renderer)
             scene.colliders += self.farm_view.colliders          # tree trunks on wild tiles
-            if "fence" in fc:
-                insts, cols = build_fence(scene, fc["fence"], fc.get("gate"))
-                extra += insts
-                scene.colliders += cols
+            self.sync_fences()                                   # P3: the starting fence is fence pieces too
             if "lake" in fc:
                 lake, col = make_lake(fc["lake"])
                 extra.append(lake)
@@ -245,7 +244,9 @@ class Game:
             self.renderer.upload(inst.model)
         self.everything += extra
 
-        self.tool = 0                            # index into TOOLS (hotbar slot)
+        self.tool = 0                            # P3: selected hotbar slot (0..3)
+        self.hotbar = [None] * HOTBAR_N          # P3: item key per slot, the player fills it from the inventory
+        self.drag = None                         # P3: item being dragged onto the hotbar
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (16:00)
@@ -446,8 +447,14 @@ class Game:
                 self.sync_scarecrows()
                 self.sound.play("tool_seed", self.player.pos)
             self.say(msg)
+        elif self.target_edge is not None:       # P3: holding a fence: put it up on the edge or pull it out
+            ok, msg = self.farm.place_or_take_fence(self.target_edge, self.held_key())
+            if ok:
+                self.sync_fences()
+                self.sound.play("tool_hoe", self.player.pos)
+            self.say(msg)
         elif self.target_tile is not None:
-            self.start_swing(self.target_tile, TOOLS[self.tool][0])
+            self.start_swing(self.target_tile, self.held_key() or "")
         else:
             self.player.wave()
 
@@ -606,6 +613,8 @@ class Game:
             return f"{month}월 {day}일: 병충해! 벼 {n}칸에 벌레가 생겼어요"
         if e["kind"] == "bird":
             return f"{month}월 {day}일: 참새 떼! 벼 {n}칸의 이삭을 쪼아 먹었어요"
+        if e["kind"] == "beast":
+            return f"{month}월 {day}일: 멧돼지! 울타리 밖 벼 {n}칸을 뜯어 먹었어요"
         return f"{month}월 {day}일: {e['kind']}"
 
     def focus(self):
@@ -732,21 +741,33 @@ class Game:
         self.message, self.message_t = msg, seconds
 
     def select_tool(self, k):
-        k %= len(HOTBAR)
-        if HOTBAR[k][0] == "scarecrow" and self.tool == k:   # 6 again: next grade the player owns
-            owned = [s for s in SCARECROWS if self.inventory.count(s)] or SCARECROWS
-            i = owned.index(self.scare_kind) if self.scare_kind in owned else -1
-            self.scare_kind = owned[(i + 1) % len(owned)]
-        self.tool = k
+        self.tool = k % HOTBAR_N
 
     def holding_scarecrow(self):
-        return HOTBAR[self.tool][0] == "scarecrow"
+        return (self.held_key() or "").startswith("scarecrow")
 
     def held_scarecrow(self):
-        """The scarecrow grade in hand, or None if the player has none of it."""
-        if self.inventory.count(self.scare_kind):
-            return self.scare_kind
-        return next((s for s in SCARECROWS if self.inventory.count(s)), None)
+        """The scarecrow in hand, or None if it is not a scarecrow or none is left."""
+        key = self.held_key()
+        return key if self.holding_scarecrow() and self.inventory.count(key) else None
+
+    def holding_fence(self):
+        return self.held_key() in FENCES
+
+    def sync_fences(self):
+        """P3: fence models and colliders follow farm.fences (logic)."""
+        for e in list(self.fence_insts):
+            if self.farm.fences.get(e) != self.fence_insts[e][2]:
+                inst, cols, _ = self.fence_insts.pop(e)
+                for c in cols:
+                    self.remove_collider(c)
+        for e, kind in self.farm.fences.items():
+            if e in self.fence_insts:
+                continue
+            inst, cols = fence_piece(self.scene, *self.farm.edge_xz(e), kind)
+            self.renderer.upload(inst.model)
+            self.scene.colliders.extend(cols)
+            self.fence_insts[e] = (inst, cols, kind)
 
     def sync_scarecrows(self):
         """P3: scarecrow models and colliders follow farm.scarecrows (logic)."""
@@ -889,10 +910,12 @@ class Game:
         ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
         if ex and self.bus_t is None and self.sleep is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
-        self.target_tile = self.target_corner = None
+        self.target_tile = self.target_corner = self.target_edge = None
         if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
             if self.holding_scarecrow():          # P3: a scarecrow goes on a corner, not on a tile
                 self.target_corner = self.farm.corner_target(self.player.pos, self.player.inst.heading)
+            elif self.holding_fence():            # P3: a fence goes on an edge between two tiles
+                self.target_edge = self.farm.edge_target(self.player.pos, self.player.inst.heading)
             else:
                 self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         for n in self.npcs:
@@ -920,8 +943,10 @@ class Game:
             self.hint = "E: 잠자기 (한 달 지나기)"
         elif self.target_corner is not None:
             self.hint = self.farm.check_corner(self.target_corner, self.held_scarecrow())[1]
+        elif self.target_edge is not None:
+            self.hint = self.farm.check_edge(self.target_edge, self.held_key())[1]
         elif self.target_tile is not None:
-            self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, TOOLS[self.tool][0])[1]
+            self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, self.held_key() or "")[1]
         else:
             self.hint = ""
         self.message_t = max(0.0, self.message_t - dt)
@@ -948,6 +973,7 @@ class Game:
                           if self.farm.grid[key].state not in states for i in insts]
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         farm_insts = farm_insts + [i for i, _ in self.scare_insts.values()]   # P3: scarecrows
+        farm_insts = farm_insts + [v[0] for v in self.fence_insts.values()]   # P3: fences
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
         if "forest" in HIDE:
             forest = {id(i) for i in getattr(self, "forest_insts", ())}
@@ -982,7 +1008,7 @@ class Game:
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
         c = self.target_corner                        # P3: scarecrow spot and the tiles it would guard
         if c is not None:
-            kind = self.farm.scarecrows.get(c) or self.held_scarecrow() or self.scare_kind
+            kind = self.farm.scarecrows.get(c) or self.held_key()
             r = self.farm.radius(kind)
             ok = self.farm.check_corner(c, self.held_scarecrow())[0]
             x0, z0 = self.farm.corner_xz((c[0] - r, c[1] - r))
@@ -992,9 +1018,16 @@ class Game:
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.1, z1])),
                                       (np.array([x - 0.3, 0.0, z - 0.3]), np.array([x + 0.3, 2.0, z + 0.3]))],
                                      view, proj, col)
+        e = self.target_edge                          # P3: the edge a fence would go on (yellow: one is there)
+        if e is not None:
+            (ex0, ez0), (ex1, ez1) = self.farm.edge_xz(e)
+            ok = self.farm.check_edge(e, self.held_key())[0]
+            col = (1.0, 0.85, 0.2) if e in self.farm.fences else (0.3, 1.0, 0.4) if ok else (1.0, 0.4, 0.3)
+            self.renderer.draw_boxes([(np.array([min(ex0, ex1) - 0.12, 0.0, min(ez0, ez1) - 0.12]),
+                                       np.array([max(ex0, ex1) + 0.12, 1.0, max(ez0, ez1) + 0.12]))], view, proj, col)
         t = self.target_tile                          # P3: outline the tile in front of the player
         if t is not None:
-            ok = self.farm.check(t, TOOLS[self.tool][0])[0]
+            ok = self.farm.check(t, self.held_key() or "")[0]
             x0, z0, x1, z1 = t.bounds()
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
@@ -1088,23 +1121,16 @@ class Game:
             self.draw_clock(x, 16)
             x += self.CLOCK_W + 6
         self.draw_status(x, 16)
-        n, s, gap = len(HOTBAR), 70, 6                # hotbar (ElvGames slots, 20 px x 3.5)
-        x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
-        for k, (_, name) in enumerate(HOTBAR):
-            x = x0 + k * (s + gap)
-            h.draw_image(self.UI + "Inventory_Slot.png", x - 1, y0 - 1, 3.5)   # P3: ElvGames slot (70 px)
+        for k in range(HOTBAR_N):                     # P3: hotbar (ElvGames slots, 20 px x 3.5), filled by the player
+            x, y0, sz = self.hotbar_rect(k)
+            h.draw_image(self.UI + "Inventory_Slot.png", x - 1, y0 - 1, 3.5)
             if k == self.tool:
                 h.draw_image(self.UI + "Inventory_select.png", x - 1, y0 - 1, 3.5)
             h.text(str(k + 1), x + 7, y0 + 4, 14, self.INK, shadow=False)
-            key = HOTBAR[k][0]
-            if key == "scarecrow":                    # P3: grade in hand (only when the player has one)
-                held = self.held_scarecrow() or self.scare_kind
-                key, name = held, "허수아비"
-                if self.inventory.count(held):
-                    h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
-                           x + s - 30, y0 + 4, 13, (0.6, 0.25, 0.1, 1), shadow=False)
-            if self.inventory.count(key):             # P3: an empty slot until the item is in the inventory
-                self.draw_item(key, x - 1, y0 - 1, s)  # icon (or name) and count, like the inventory
+            key = self.hotbar[k]
+            if key is not None and not (self.drag and self.drag.get("from") == k and self.drag["moved"]):
+                self.draw_item(key, x - 1, y0 - 1, sz, dim=not self.inventory.count(key))
+        y0 = self.hotbar_rect(0)[1]
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
@@ -1114,6 +1140,7 @@ class Game:
             self.draw_dialog()
         if self.inv_open:
             self.draw_inventory()
+        self.draw_drag()
         if self.shop_open:
             self.draw_shop()
         if self.land_open:
@@ -1303,29 +1330,101 @@ class Game:
 
     def held_key(self):
         """The inventory key of what is in hand (hotbar)."""
-        key = HOTBAR[self.tool][0]
-        return (self.held_scarecrow() or self.scare_kind) if key == "scarecrow" else key
+        return self.hotbar[self.tool]
 
-    def inventory_click(self, mx, my):
+    def inventory_at(self, mx, my):
+        """The item key under the mouse in the inventory window, None for an empty slot, False outside the grid."""
         x, y, w, hh = self.inventory_rect()
         s, g = self.SLOT, self.SLOT_GAP
         i, j = int((mx - x - 30) // (s + g)), int((my - y - 64) // (s + g))
         if not (0 <= i < self.INV_COLS and 0 <= j < self.INV_ROWS):
             return False
-        key = self.inventory_slots()[j * self.INV_COLS + i]
-        if key is None:
-            return True
-        hot = [k for k, _ in HOTBAR]
-        if key in SCARECROWS:
-            self.scare_kind, self.tool = key, hot.index("scarecrow")
-        elif key in hot:
-            self.tool = hot.index(key)
+        return self.inventory_slots()[j * self.INV_COLS + i]
+
+    def hotbar_rect(self, k):
+        """(x, y, size) of hotbar slot k."""
+        s, gap = 70, 6
+        x0 = (W - (HOTBAR_N * s + (HOTBAR_N - 1) * gap)) / 2
+        return x0 + k * (s + gap), H - s - 22, s
+
+    def hotbar_at(self, mx, my):
+        for k in range(HOTBAR_N):
+            x, y, s = self.hotbar_rect(k)
+            if x <= mx < x + s and y <= my < y + s:
+                return k
+        return None
+
+    def register(self, key, slot=None):
+        """P3: put an item on the hotbar. slot None (a click in the inventory): the first empty slot,
+        or the last slot when all four are full. An item is on the hotbar at most once (moved, not copied)."""
+        if key in self.hotbar and slot is None:
+            self.tool = self.hotbar.index(key)
         else:
-            self.say(f"{self.items['items'][key]['name']}: 손에 들 수 없는 물건이에요")
-            return True
-        self.say(f"{shoplib.eul(self.items['items'][key]['name'])} 손에 들었어요")
+            if slot is None:
+                slot = self.hotbar.index(None) if None in self.hotbar else HOTBAR_N - 1
+            if key in self.hotbar:                   # dragged onto another slot: swap the two
+                old = self.hotbar.index(key)
+                self.hotbar[old] = self.hotbar[slot]
+            self.hotbar[slot] = key
+            self.tool = slot
+        self.say(f"{shoplib.eul(self.items['items'][key]['name'])} {self.tool + 1}번 칸에 넣었어요")
         self.sound.play("select")
+
+    def inventory_click(self, mx, my):
+        key = self.inventory_at(mx, my)
+        if key is False:
+            return False
+        if key is not None:
+            self.register(key)
         return True
+
+    # P3: drag an item from the inventory (or a hotbar slot) onto a hotbar slot.
+    # Dropping a hotbar item outside the hotbar while the inventory is open takes it off the hotbar.
+    def drag_start(self, mx, my):
+        k = self.hotbar_at(mx, my)
+        if k is not None:
+            self.drag = {"key": self.hotbar[k], "from": k, "moved": False, "pos": (mx, my)}
+            return True
+        if self.inv_open:
+            key = self.inventory_at(mx, my)
+            if key is not False:
+                self.drag = {"key": key, "from": None, "moved": False, "pos": (mx, my)}
+                return True
+        return False
+
+    def drag_move(self, mx, my):
+        d = self.drag
+        if abs(mx - d["pos"][0]) + abs(my - d["pos"][1]) > 6:
+            d["moved"] = True
+        d["mouse"] = (mx, my)
+
+    def drag_end(self, mx, my):
+        d, self.drag = self.drag, None
+        if not d["moved"]:                           # a click
+            if d["from"] is not None:
+                self.tool = d["from"]
+            elif d["key"] is not None:
+                self.register(d["key"])
+            return
+        if d["key"] is None:
+            return
+        k = self.hotbar_at(mx, my)
+        if k is not None:
+            if d["from"] is not None:                # hotbar -> hotbar: swap
+                self.hotbar[d["from"]], self.hotbar[k] = self.hotbar[k], self.hotbar[d["from"]]
+                self.tool = k
+                self.sound.play("select")
+            else:
+                self.register(d["key"], k)
+        elif d["from"] is not None and self.inv_open:   # hotbar -> back into the inventory window
+            self.hotbar[d["from"]] = None
+            self.sound.play("select")
+
+    def draw_drag(self):
+        d = self.drag
+        if d and d["moved"] and d["key"] is not None and "mouse" in d:
+            mx, my = d["mouse"]
+            self.draw_item(d["key"], mx - 35, my - 35, 70)
 
     def draw_inventory(self):
         h = self.hud
@@ -1489,8 +1588,8 @@ def main():
                     game.interact()                   # P3: bus at a stop, otherwise wave
                 elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:
                     game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
-                elif pygame.K_1 <= e.key <= pygame.K_1 + len(HOTBAR) - 1:
-                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar (5 again: next scarecrow grade)
+                elif pygame.K_1 <= e.key <= pygame.K_1 + HOTBAR_N - 1:
+                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar slots 1-4
                 elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and game.land_open:   # P3: buy the tiles
                     game.land_buy()
                 elif e.key == pygame.K_SPACE and game.dialog is not None:   # P3: next line
@@ -1528,6 +1627,12 @@ def main():
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                 press, dragged = e.pos, 0
+                if game.drag_start(*e.pos):                  # P3: an item picked up from the hotbar/inventory
+                    press = None
+            elif e.type == pygame.MOUSEMOTION and game.drag is not None:
+                game.drag_move(*e.pos)
+            elif e.type == pygame.MOUSEBUTTONUP and e.button == 1 and game.drag is not None:
+                game.drag_end(*e.pos)
             elif e.type == pygame.MOUSEMOTION and e.buttons[0]:
                 dragged += abs(e.rel[0]) + abs(e.rel[1])
                 if dragged >= CLICK_PIXELS:

@@ -20,6 +20,8 @@ from scene import Instance, load_model
 KINDS = {
     "pest": {"model": "cube-pets/animal-caterpillar.glb", "scale": 1.2, "fly": False,
              "go": 1.3, "stay": 1.0, "leave": 0.6, "leave_by": "burrow", "from": 13.0},
+    "beast": {"model": "cube-pets/animal-hog.glb", "scale": 1.6, "fly": False,     # 멧돼지: 울타리 밖 칸
+              "go": 1.0, "stay": 1.0, "leave": 0.8, "leave_by": "run", "from": 22.0},
     "bird": {"model": "cube-pets/animal-parrot.glb", "scale": 1.0, "fly": True,
              "go": 0.8, "stay": 1.0, "leave": 0.8, "leave_by": "fly", "from": 30.0},
 }
@@ -78,7 +80,7 @@ class Critter:
                 inst.pos[:] = self.target
                 inst.scale = base * (1 - s)
                 self.play("walk")
-            else:                                        # 참새: 날아올라 멀어진다
+            else:                                        # 참새: 날아올라 멀어진다 / 멧돼지: 땅 위로 달아난다
                 p = self.target + (self.leave - self.target) * s
                 p[1] = self.leave[1] * s ** 0.7
                 inst.pos[:] = p
@@ -128,7 +130,7 @@ class Swarm:
                     d = d / (np.linalg.norm(d) or 1.0)
                     a = math.atan2(d[1], d[0]) + self.rng.uniform(-0.5, 0.5)
                     start = (tx + math.cos(a) * k["from"], 0.0, tz + math.sin(a) * k["from"])
-                    leave = target
+                    leave = start if k["leave_by"] == "run" else target    # 멧돼지는 온 쪽으로 달아난다
                 inst = Instance(load_model(k["model"]), start, 0.0, KINDS_SCALE[id(k)])
                 self.critters.append(Critter(kind, inst, start, target, leave,
                                              day + self.rng.uniform(0.0, 0.45)))

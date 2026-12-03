@@ -82,6 +82,7 @@ class RiceCrop:
         self.pest_now = True                  # 이번 달 병충해가 돌았나 (농장이 달마다 정함)
         self.eaten = 0                        # P3: 참새가 먹은 이삭 수 (누적)
         self.eaten_last = 0                   # 지난 한 달에 먹힌 이삭 수
+        self.beast_last = 0                   # 그중 짐승(울타리 밖)이 먹은 이삭 수
         self.guarded = False                  # P3: 허수아비가 지키는 칸이면 참새 피해 확률이 줄어든다
         self.pest_prep = self.rain_prep = False   # 방제·폭우 대비 (4·7단계에서 연결)
         self.hills = []
@@ -116,12 +117,13 @@ class RiceCrop:
                                    "jitter": (self.rng.uniform(-1, 1), self.rng.uniform(-1, 1))})
 
     # -- 한 달 지나기 --------------------------------------------------------
-    def advance(self, sun, rain=None, pest=None, bird=False):
+    def advance(self, sun, rain=None, pest=None, bird=False, beast=False):
         """한 단계 자란다. 이번 달 일조량 sun(0~1). 이미 다 익었으면 아무것도 안 함.
         rain, pest (P3): 이번 달 날씨·병충해는 농장 전체가 같이 겪으므로 logic/farm.py가 정해서 넘긴다.
         None이면 P2처럼 이 칸이 스스로 정한다(폭우는 생장 2에서 rainChance, 병충해는 늘).
-        bird (P3): 참새가 온 달. 이삭이 나온 뒤라면 이삭마다 birdRate로 낟알을 먹혀 빈 이삭이 된다(P -> E)."""
-        self.eaten_last = 0
+        bird (P3): 참새가 온 달. 이삭이 나온 뒤라면 이삭마다 birdRate로 낟알을 먹혀 빈 이삭이 된다(P -> E).
+        beast (P3): 울타리 밖 칸. 짐승(멧돼지)이 매달 와서 이삭마다 beastRate로 뜯어 먹는다(같은 규칙 P -> E)."""
+        self.eaten_last = self.beast_last = 0
         if self.stage >= RIPE_STAGE:
             return
         self.suns.append(sun)
@@ -139,6 +141,10 @@ class RiceCrop:
             self._autumn()
         if bird and self.stage >= 3:          # 이삭(P)이 있을 때만: 출수한 달과 익어 가는 달
             self._birds()
+        if beast and self.stage >= 3:
+            n = self.eaten_last
+            self._eat(self.cfg["prob"].get("beastRate", 0.6))
+            self.beast_last = self.eaten_last - n
 
     def _summer(self, times):                 # P2 growSummer: 마디가 목표까지, 잎마다 병충해
         c = self.cond()
@@ -172,6 +178,9 @@ class RiceCrop:
         rate = self.cfg["prob"].get("birdRate", 0.35)
         if self.guarded:                      # 허수아비: P -> E 확률에 배율을 곱한다
             rate *= self.cfg["prob"].get("scarecrowFactor", 0.2)
+        self._eat(rate)
+
+    def _eat(self, rate):                     # 이삭만 다시 쓰는 확률 규칙 P -> E (참새, 짐승이 같이 씀)
         before = count("".join(st.string for st in self.stems()), "P")
         for st in self.stems():
             rng = st.rng
@@ -180,8 +189,8 @@ class RiceCrop:
             st.sys.set("P", lambda rng=rng: "E" if rng.random() < rate else "P")
             st.sys.iterate()
         after = count("".join(st.string for st in self.stems()), "P")
-        self.eaten_last = before - after
-        self.eaten += self.eaten_last
+        self.eaten_last += before - after
+        self.eaten += before - after
 
     # -- 보여줄 성장 정도 (P2 visFor) ------------------------------------------
     def vis(self):

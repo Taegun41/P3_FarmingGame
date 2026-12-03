@@ -86,6 +86,7 @@
 | `assets/models/scarecrow/scarecrow_typeA.glb` | 허수아비 중급 (모델 내부 이름 "100Avatars_112_BanHammerDude") | Poly Pizza, https://poly.pizza/m/8dfdidvGp3 (제작자: 페이지 표기) | 페이지 표기 확인 (CC0 또는 CC-BY) |
 | `assets/models/scarecrow/scarecrow_typeC.glb` | 허수아비 상급 | Poly Pizza, https://poly.pizza/m/is93VOAvsf (제작자: 페이지 표기) | 페이지 표기 확인 (CC0 또는 CC-BY) |
 | `assets/ui/elv-inventory` | Free Inventory for Farming RPG: 인벤토리 판넬, 칸, 선택 표시, 핫바 막대 (픽셀 아트 PNG) | ElvGames, https://elvgames.itch.io/free-inventory-for-rpg-or-farming-games ("Artwork created by ElvGames") | 개인·상업 사용과 수정 허용, 출처 표기 권장, 판매·자기 것이라 주장 금지 (License.txt) |
+| `assets/ui/icons` | Pixel Fantasy RPG Icons - Farm Tools (32 px 픽셀 아이콘: 씨앗 봉투, 괭이, 물뿌리개, 낫, 낚싯대, 날씨·계절). 지금 쓰는 것: 낫(farm-tool3), 괭이(farm-tool1), 볍씨(farm-seeds1) | Caz Wolf, https://cazwolf.itch.io/caz-pixel-farmtools (EULA: 팩의 `EULA - READ ME.txt` 링크) | 게임에 포함·재배포 허용(사용자가 EULA 확인) |
 | `assets/fonts/Jua-Regular.ttf` | 주아(Jua) 한글 글꼴: HUD, 대화창, 인벤토리 글자 | Woowahan Brothers, Google Fonts https://fonts.google.com/specimen/Jua | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) |
 
 - 같은 팩의 FBX, OBJ 등 다른 형식은 `_잡동사니/`에 보관하고 저장소에는 올리지 않음

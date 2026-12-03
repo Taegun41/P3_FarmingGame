@@ -54,7 +54,7 @@ from rendering.water import make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
 W, H = 1280, 720
-HOTBAR = TOOLS + [("scarecrow", "허수아비")]   # P3: the last slot holds a scarecrow (5 again: next grade)
+HOTBAR = TOOLS + [("scarecrow", "허수아비")]   # P3: the last slot holds a scarecrow (6 again: next grade)
 SCARECROWS = ["scarecrow_1", "scarecrow_2", "scarecrow_3"]
 HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
@@ -491,6 +491,12 @@ class Game:
         self.calendar.next_month()
         return old, changed, (self.farm.events if self.farm else [])
 
+    def dry_out(self):
+        """P3: after sleeping the paddies dry out (until a sprinkler exists), so they must be watered again."""
+        if self.farm:
+            for t in self.farm.dry_out():
+                self.farm_view.refresh(t)
+
     def start_sleep(self):
         self.walk_target, self.shop_open, self.inv_open = None, False, False
         self.sleep = {"phase": "out", "t": 0.0, "drawn": False}
@@ -559,6 +565,7 @@ class Game:
             self.sky.reset()
             self.swarm.clear()
             self.rain.stop()
+            self.dry_out()                               # P3: woke up: the water is gone, water again
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, 1.0)
             c = self.cam
@@ -567,7 +574,9 @@ class Game:
         elif s["phase"] == "in2":
             self.sleep = None
             n = len(s["tiles"])
+            dry = self.farm.dry_tiles if self.farm else 0
             self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "")
+                     + (f"물을 안 준 {dry}칸은 자라지 않았어요. " if dry else "")
                      + f"이자 {self.last_interest:,}원이 빚에 붙었어요", 3.5)
             print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
 
@@ -670,7 +679,8 @@ class Game:
     # tool -> (character clip, sound role). Planting rules live in logic/farm.py (ACTIONS);
     # this part is only the motion and sound, so either can change without the other.
     SWING = {"sickle": ("attack-melee-right", "tool_sickle"), "pickaxe": ("attack-melee-right", "tool_pickaxe"),
-             "hoe": ("attack-melee-right", "tool_hoe"), "seed": ("pick-up", "tool_seed")}
+             "hoe": ("attack-melee-right", "tool_hoe"), "seed": ("pick-up", "tool_seed"),
+             "watering_can": ("pick-up", "tool_water")}
     SWING_TIME = 0.5        # s, the player stands still this long
     HIT_TIME = 0.25         # s, when the tool lands
 
@@ -713,7 +723,7 @@ class Game:
 
     def select_tool(self, k):
         k %= len(HOTBAR)
-        if HOTBAR[k][0] == "scarecrow" and self.tool == k:   # 5 again: next grade the player owns
+        if HOTBAR[k][0] == "scarecrow" and self.tool == k:   # 6 again: next grade the player owns
             owned = [s for s in SCARECROWS if self.inventory.count(s)] or SCARECROWS
             i = owned.index(self.scare_kind) if self.scare_kind in owned else -1
             self.scare_kind = owned[(i + 1) % len(owned)]
@@ -1412,7 +1422,7 @@ def main():
                     game.interact()                   # P3: bus at a stop, otherwise wave
                 elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:
                     game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
-                elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5):
+                elif pygame.K_1 <= e.key <= pygame.K_1 + len(HOTBAR) - 1:
                     game.select_tool(e.key - pygame.K_1)      # P3: hotbar (5 again: next scarecrow grade)
                 elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and game.land_open:   # P3: buy the tiles
                     game.land_buy()
@@ -1436,6 +1446,7 @@ def main():
                 elif e.key == pygame.K_F7 and game.farm and game.sleep is None:      # P3 debug: one month passes (until sleeping exists)
                     t0 = time.time()
                     _, changed, _ = game.pass_month()
+                    game.dry_out()
                     game.say(f"디버그: {game.calendar.month}월 (벼 {len(changed)}칸, {time.time() - t0:.1f}초)")
                 elif e.key == pygame.K_F8 and game.target_tile is not None:   # P3 debug: sunlight of a tile
                     t = game.target_tile

@@ -8,6 +8,7 @@
   "junk":    { "title": "고물상", "entries": [ { "kind": "buy", "item": "sickle", "n": 1, "once": true },
                                                { "kind": "buy", "item": "pickaxe", "n": 1, "once": true },
                                                { "kind": "buy", "item": "hoe", "n": 1, "once": true },
+                                               { "kind": "buy", "item": "watering_can", "n": 1, "once": true },
                                                { "kind": "soon", "label": "비닐하우스 재료" } ] },
   "mart":    { "title": "동네 슈퍼", "entries": [ { "kind": "soon", "label": "도시락" },
                                                   { "kind": "soon", "label": "낚싯대" } ] },

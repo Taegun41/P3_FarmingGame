@@ -11,5 +11,6 @@
   "tool_sickle":  { "files": ["library/kenney-rpg-audio/knifeSlice.ogg", "library/kenney-rpg-audio/knifeSlice2.ogg"], "gain": 0.6 },
   "tool_pickaxe": { "files": ["library/kenney-impact-sounds/impactMining_000.ogg", "library/kenney-impact-sounds/impactMining_001.ogg", "library/kenney-impact-sounds/impactMining_002.ogg"], "gain": 0.6 },
   "tool_hoe":     { "files": ["library/kenney-impact-sounds/impactSoft_heavy_000.ogg", "library/kenney-impact-sounds/impactSoft_heavy_001.ogg", "library/kenney-impact-sounds/impactSoft_heavy_002.ogg"], "gain": 0.7 },
-  "tool_seed":    { "files": ["library/kenney-rpg-audio/cloth1.ogg", "library/kenney-rpg-audio/cloth2.ogg", "library/kenney-rpg-audio/cloth3.ogg"], "gain": 0.6 }
+  "tool_seed":    { "files": ["library/kenney-rpg-audio/cloth1.ogg", "library/kenney-rpg-audio/cloth2.ogg", "library/kenney-rpg-audio/cloth3.ogg"], "gain": 0.6 },
+  "tool_water":   { "files": ["library/kenney-rpg-audio/cloth4.ogg", "library/kenney-rpg-audio/handleSmallLeather.ogg"], "gain": 0.5 }
 }

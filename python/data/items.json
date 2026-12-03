@@ -102,6 +102,17 @@
         "thick": 2.5
       }
     },
+    "watering_can": {
+      "name": "물뿌리개",
+      "unit": "개",
+      "buy": 0,
+      "tool": true,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool2.png",
+      "held": {
+        "card": "icons/MV Icons Farm Tools/Individual Icons/farm-tool2.png",
+        "size": 0.55
+      }
+    },
     "scarecrow_1": {
       "name": "허수아비(하급)",
       "unit": "개",

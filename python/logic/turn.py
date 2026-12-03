@@ -2,6 +2,14 @@
 이 모듈은 OpenGL과 pygame을 모른다.
 """
 MONTH_DAYS = 30
+DAY_START, DAY_END = 6 * 60, 18 * 60     # 분: 하루 일할 수 있는 시간 6:00 ~ 18:00 (행동력 대신)
+
+
+def clock_text(minute):
+    """하루 시작부터의 분 -> '오전 9:20', '오후 2:40'"""
+    h, m = divmod(int(minute), 60)
+    ampm = "오전" if h < 12 else "오후"
+    return f"{ampm} {(h - 1) % 12 + 1}:{m:02d}"
 
 
 class Calendar:

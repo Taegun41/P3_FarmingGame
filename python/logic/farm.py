@@ -8,7 +8,7 @@
 농장 구역 전체를 4 m 격자로 덮고, 제외 영역(호수, 도로, 울타리 안 마당)에는 칸이 없다.
 울타리 안 논(plots)은 처음부터 정리돼 있고 fenced = True (야생 동물 로직에서 안전한 칸).
 모심기는 볍씨 1개를 쓰고, 수확한 정상 이삭은 벼로 인벤토리에 들어간다(logic/inventory.py).
-행동마다 행동력을 쓴다. 한 달에 AP_MAX, 잠들면 회복(6단계), 그 전까지 F9 디버그 회복.
+행동마다 시간이 흐른다(행동력 대신 시계): 하루 6:00~18:00, 잠들면 다시 6:00. 해가 지면 농사일만 막힌다.
 칸 찾기는 균일 격자(W10): 칸 번호 = floor((x - 원점) / 칸 크기), O(1).
 이 모듈은 OpenGL과 pygame을 모른다.
 """
@@ -16,6 +16,7 @@ import math
 import random
 
 from logic.lsystem import RIPE_STAGE, STAGES, RiceCrop
+from logic.turn import DAY_END, DAY_START, clock_text
 
 WILD_GRASS, WILD_ROCK, WILD_TREE = "wild_grass", "wild_rock", "wild_tree"
 CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
@@ -24,14 +25,14 @@ TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed"
 TOOL_NAME = dict(TOOLS)
 TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
 
-# 칸 상태 -> (필요한 도구, 다음 상태, 한 번에 드는 행동력, 동작 이름, 쳐야 하는 횟수)
+# 칸 상태 -> (필요한 도구, 다음 상태, 한 번에 걸리는 시간(분), 동작 이름, 쳐야 하는 횟수)
 # 심는 방식·횟수·비용을 바꾸려면 이 표만 고치면 된다(동작·소리 연출은 main.py가 따로 맡음).
 ACTIONS = {
-    WILD_GRASS: ("sickle", CLEARED, 1, "풀 베기", 1),
-    WILD_ROCK: ("pickaxe", CLEARED, 1, "돌 깨기", 2),
-    CLEARED: ("hoe", TILLED, 1, "땅 갈기", 1),
-    TILLED: ("seed", PLANTED, 1, "모 심기", 1),
-    RIPE: ("sickle", TILLED, 1, "벼 베기", 1),         # 수확하면 다시 갈아 둔 논
+    WILD_GRASS: ("sickle", CLEARED, 20, "풀 베기", 1),
+    WILD_ROCK: ("pickaxe", CLEARED, 30, "돌 깨기", 2),
+    CLEARED: ("hoe", TILLED, 20, "땅 갈기", 1),
+    TILLED: ("seed", PLANTED, 15, "모 심기", 1),
+    RIPE: ("sickle", TILLED, 20, "벼 베기", 1),        # 수확하면 다시 갈아 둔 논
 }
 
 STATE_NAME = {WILD_GRASS: "풀숲", WILD_ROCK: "돌밭", WILD_TREE: "나무", CLEARED: "정리된 땅",
@@ -68,7 +69,7 @@ class Tile:
 
 
 class Farm:
-    AP_MAX = 10
+    AP_MAX = DAY_END - DAY_START       # 하루에 쓸 수 있는 분 (ap = 오늘 남은 분)
     REACH = 1.6        # m, 플레이어 앞 이만큼 떨어진 점이 든 칸을 대상으로
 
     def __init__(self, cfg, crops=None, inventory=None):
@@ -150,9 +151,9 @@ class Farm:
             name = TOOL_NAME[need]
             return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"
         if self.ap < cost:
-            return False, f"행동력이 부족해요 ({verb}에 {cost} 필요, F9: 디버그 회복)"
+            return False, "해가 졌어요. 집에 가서 자야 해요 (거래와 이동은 할 수 있어요)"
         step = f" {tile.progress + 1}/{hits}번째" if hits > 1 else ""
-        return True, f"E: {verb}{step} (행동력 {cost})"
+        return True, f"E: {verb}{step} ({cost}분)"
 
     def act(self, tile, tool):
         """도구로 한 번 친다. (성공 여부, 메시지, 상태가 바뀌었나)를 돌려준다."""
@@ -163,8 +164,8 @@ class Farm:
         self.ap -= cost
         tile.progress += 1
         if tile.progress < hits:
-            return True, f"{verb} {tile.progress}/{hits}! 남은 행동력 {self.ap}", False
-        msg = f"{verb} 완료! 남은 행동력 {self.ap}"
+            return True, f"{verb} {tile.progress}/{hits}! 지금 {self.now()}", False
+        msg = f"{verb} 완료! 지금 {self.now()}"
         if nxt == PLANTED and self.inventory is not None:    # 모심기는 볍씨 1개 (check에서 개수 확인)
             self.inventory.take("seed", 1)
         if nxt == PLANTED and "rice" in self.crops:          # 모심기: 칸마다 벼 L-시스템을 만든다
@@ -179,13 +180,26 @@ class Farm:
             eaten = tile.crop.eaten                          # 먹힌 이삭도 빈 이삭(E)이라 쭉정이에서 뺀다
             bird = f", 참새 {eaten}" if eaten else ""
             msg = (f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty'] - eaten}{bird}, 쓰러짐 {c['lodged']}) "
-                   f"남은 행동력 {self.ap}")
+                   f"지금 {self.now()}")
             tile.crop = None
         tile.state, tile.progress = nxt, 0
         return True, msg, True
 
     def refill(self):
+        """새 날(잠에서 깸): 다시 6:00."""
         self.ap = self.AP_MAX
+
+    def spend(self, minutes):
+        """농사 말고도 시간이 드는 일(버스 등). 해가 져도 할 수 있으므로 0 아래로는 내려가지 않는다."""
+        self.ap = max(0, self.ap - minutes)
+
+    @property
+    def minute(self):
+        """지금 시각(하루 0시부터의 분)."""
+        return DAY_END - self.ap
+
+    def now(self):
+        return clock_text(self.minute)
 
     EVENT_DAYS = {"pest": (2, 4), "rain": (3, 6), "bird": (5, 7)}  # 타임랩스 10일 중 사건 날 (연출 약 3일이 10일 안에 끝나게)
 

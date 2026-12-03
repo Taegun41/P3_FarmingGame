@@ -36,7 +36,7 @@ from logic.economy import Economy
 from logic.inventory import Inventory
 from logic import shop as shoplib
 from logic.daycycle import timelapse_hour
-from logic.turn import MONTH_DAYS, Calendar
+from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_fence, build_forest
@@ -270,6 +270,7 @@ class Game:
     # -- areas and bus (P3) ------------------------------------------------
     BUS_RADIUS = 3.0        # m, how close to the stop the player must be
     BUS_FADE = 0.6          # s, fog in; the same time again to fog out
+    BUS_MINUTES = 60        # P3: the clock moves on while riding
     BUS_FOG = 0.5           # fog density at the darkest moment (the screen is all fog)
 
     def area_of(self, p):
@@ -604,6 +605,8 @@ class Game:
     def teleport_to(self, area):
         """Move the player, the dog and the ball next to the bus stop of another area."""
         sx, sz = self.bus_stops[area]
+        if self.farm:
+            self.farm.spend(self.BUS_MINUTES)        # P3: the bus ride takes an hour
         ax, az = (self.areas.get(area) or {}).get("arrive", (sx, sz + 2.0))   # P3: arrive off the exit zone
         self.player.pos[:] = (ax, 0.0, az)
         self.walk_target, self.selected = None, None
@@ -705,6 +708,8 @@ class Game:
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         for n in self.npcs:
             n.update(dt)
+        if self.farm and self.sleep is None and self.intro is None:   # P3: the sun follows the clock
+            self.sky.apply(7.0 + (self.farm.minute - 6 * 60) / 60 * (10.5 / 12))
         chief = next((n for n in self.npcs if n.intro and n.talks == 0), None)
         if (chief is not None and self.intro is None and self.dialog is None and self.sleep is None
                 and self.bus_t is None and self.area_of(chief.pos) == self.area):
@@ -868,10 +873,10 @@ class Game:
         eco = self.economy
         h.text(f"빚 {eco.debt:,}원 (월 {eco.rate * 100:g}%)", 28, 56, 18, (1.0, 0.7, 0.6, 1))
         if self.farm:
-            ap, mx = self.farm.ap, self.farm.AP_MAX
-            h.text(f"행동력 {ap}/{mx}", 28, 86, 18)
-            for k in range(mx):
-                h.rect(140 + k * 18, 90, 13, 18, (0.98, 0.78, 0.2, 1.0) if k < ap else (1, 1, 1, 0.18))
+            left = self.farm.ap
+            h.text(f"오늘 남은 시간 {left // 60}시간 {left % 60:02d}분" if left else "해가 졌어요 (집에서 E: 잠자기)",
+                   28, 86, 18, (1, 1, 1, 1) if left else (1, 0.75, 0.5, 1))
+            self.draw_clock()
         n, s, gap = len(TOOLS), 68, 8                 # hotbar
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
         for k, (_, name) in enumerate(TOOLS):
@@ -928,6 +933,28 @@ class Game:
             h.rect(0, 0, W, H, (0, 0, 0, a))
             if s["phase"] == "work":
                 h.text("잠드는 중...", W / 2, H / 2, 26, (1, 1, 1, 0.9), center=True, middle=True)
+
+    def draw_clock(self):
+        """P3: clock at the top right (instead of action points). The dial and hands are dots, like the opening chart."""
+        h = self.hud
+        minute = self.farm.minute
+        cx, cy, r = W - 82, 86, 54
+        h.rect(cx - r - 10, cy - r - 10, 2 * r + 20, 2 * r + 48, (0.05, 0.08, 0.06, 0.55))
+        for k in range(60):                                  # rim
+            a = k / 60 * 2 * math.pi
+            big = k % 5 == 0
+            sz = 4 if big else 2
+            h.rect(cx + math.sin(a) * r - sz / 2, cy - math.cos(a) * r - sz / 2, sz, sz,
+                   (1, 0.9, 0.6, 1) if big else (1, 1, 1, 0.5))
+        dusk = max(0.0, (minute - 16 * 60) / 120)            # the last two hours glow orange
+        for hand, length, col, size in (((minute / 60) % 12 / 12, 0.55, (1, 0.85 - 0.4 * dusk, 0.5 - 0.3 * dusk, 1), 4),
+                                        ((minute % 60) / 60, 0.85, (1, 1, 1, 0.95), 3)):
+            a = hand * 2 * math.pi
+            for k in range(int(r * length / 2)):
+                d = k * 2
+                h.rect(cx + math.sin(a) * d - size / 2, cy - math.cos(a) * d - size / 2, size, size, col)
+        h.rect(cx - 4, cy - 4, 8, 8, (1, 0.9, 0.6, 1))
+        h.text(clock_text(minute), cx, cy + r + 8, 20, center=True)
 
     def draw_name_tags(self, view, proj):
         """P3: names above the NPCs near the player."""
@@ -1125,7 +1152,7 @@ def main():
                     game.say(f"디버그: {t.number}번 칸 일조량 {t.sunlight:.0%}")
                 elif e.key == pygame.K_F9 and game.farm:      # P3 debug: refill action points
                     game.farm.refill()
-                    game.say("디버그: 행동력 회복")
+                    game.say("디버그: 시계를 6:00으로")
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:

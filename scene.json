@@ -53,472 +53,784 @@
  },
  "props": [
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -56.0,
-    -0.08,
+    -35.498,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -48.0,
-    -0.08,
+    -39.998,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -40.0,
-    -0.08,
+    -44.498,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -32.0,
-    -0.08,
+    -48.998,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossroad-path.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -24.0,
-    -0.08,
+    -53.498,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -16.0,
-    -0.08,
+    -57.998,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -8.0,
-    -0.08,
+    -13.5,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossing.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -9.0,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -4.5,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     0.0,
-    -0.08,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    8.0,
-    -0.08,
+    4.5,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    16.0,
-    -0.08,
+    9.0,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossroad-path.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24.0,
-    -0.08,
+    13.5,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    32.0,
-    -0.08,
+    35.498,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    40.0,
-    -0.08,
+    39.998,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    48.0,
-    -0.08,
+    44.498,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    56.0,
-    -0.08,
+    48.998,
+    0.11,
     -16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -56.0,
-    -0.08,
+    53.498,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    57.998,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -35.498,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -48.0,
-    -0.08,
+    -39.998,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -40.0,
-    -0.08,
+    -44.498,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -32.0,
-    -0.08,
+    -48.998,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossroad-path.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -24.0,
-    -0.08,
+    -53.498,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -16.0,
-    -0.08,
+    -57.998,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -8.0,
-    -0.08,
+    -13.5,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossing.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -9.0,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -4.5,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     0.0,
-    -0.08,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    8.0,
-    -0.08,
+    4.5,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    16.0,
-    -0.08,
+    9.0,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossroad-path.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24.0,
-    -0.08,
+    13.5,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    32.0,
-    -0.08,
+    35.498,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    40.0,
-    -0.08,
+    39.998,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    48.0,
-    -0.08,
+    44.498,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    56.0,
-    -0.08,
+    48.998,
+    0.11,
     16
    ],
-   "rotY": 0
+   "rotY": 0,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    53.498,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    57.998,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    -48.0
+    0.11,
+    -27.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    -40.0
+    0.11,
+    -31.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    -32.0
+    0.11,
+    -36.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    -24.0
+    0.11,
+    -40.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    -8.0
+    0.11,
+    -45.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossing.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    0.0
+    0.11,
+    -49.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    8.0
+    0.11,
+    -6.75
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    24.0
+    0.11,
+    -2.25
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    32.0
+    0.11,
+    2.25
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    40.0
+    0.11,
+    6.75
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     -24,
-    -0.08,
-    48.0
+    0.11,
+    27.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24,
-    -0.08,
-    -48.0
+    -24,
+    0.11,
+    31.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24,
-    -0.08,
-    -40.0
+    -24,
+    0.11,
+    36.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24,
-    -0.08,
-    -32.0
+    -24,
+    0.11,
+    40.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24,
-    -0.08,
-    -24.0
+    -24,
+    0.11,
+    45.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    24,
-    -0.08,
-    -8.0
+    -24,
+    0.11,
+    49.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-crossing.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    0.0
+    0.11,
+    -27.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    8.0
+    0.11,
+    -31.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    24.0
+    0.11,
+    -36.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    32.0
+    0.11,
+    -40.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    40.0
+    0.11,
+    -45.498
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
   },
   {
-   "model": "city-kit-roads/road-straight.glb",
+   "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
     24,
-    -0.08,
-    48.0
+    0.11,
+    -49.998
    ],
-   "rotY": 90
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    -6.75
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    -2.25
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    2.25
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    6.75
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    27.498
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    31.998
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    36.498
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    40.998
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    45.498
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    49.998
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_4WayIntersection.gltf",
+   "pos": [
+    -24,
+    0.12,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_4WayIntersection.gltf",
+   "pos": [
+    -24,
+    0.12,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_4WayIntersection.gltf",
+   "pos": [
+    24,
+    0.12,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Street_4WayIntersection.gltf",
+   "pos": [
+    24,
+    0.12,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Decal_Crosswalk.gltf",
+   "pos": [
+    0,
+    0.13,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Decal_Crosswalk.gltf",
+   "pos": [
+    0,
+    0.13,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Decal_Crosswalk.gltf",
+   "pos": [
+    -24,
+    0.13,
+    0
+   ],
+   "rotY": 90,
+   "scale": 0.75
+  },
+  {
+   "model": "quaternius-city/Decal_Crosswalk.gltf",
+   "pos": [
+    24,
+    0.13,
+    0
+   ],
+   "rotY": 90,
+   "scale": 0.75
   },
   {
    "model": "city-kit-roads/tile-low.glb",

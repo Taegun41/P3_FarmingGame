@@ -129,7 +129,7 @@ class Scene:
         self.colliders = [c for c in (make_collider(i.name, *i.aabb(), i.pos) for i in self.props) if c]
         # hard ground (roads, pavements, plazas) for footstep sounds: footprints of road and tile pieces
         self.hard_ground = [(i.aabb()[0][[0, 2]], i.aabb()[1][[0, 2]]) for i in self.props
-                            if "road" in i.name or "tile" in i.name]
+                            if any(k in i.name.lower() for k in ("road", "tile", "street", "sidewalk"))]
         g = self.data.get("ground", {"size": 80, "color": "#7cb85a"})
         # 2 cm below y = 0, so road tiles (surface at y = 0) never fight with the grass
         self.ground = Instance(PlaneModel(g["size"], srgb_hex_to_linear(g["color"])), (0, -0.02, 0))

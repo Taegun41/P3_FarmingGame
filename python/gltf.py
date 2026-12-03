@@ -158,7 +158,9 @@ class Model:
                    "color": np.array(pbr.get("baseColorFactor", [1, 1, 1, 1]), np.float32),
                    "image": None,
                    # P3: cut-out leaves (alphaMode MASK) and two-sided surfaces
-                   "cutoff": m.get("alphaCutoff", 0.5) if m.get("alphaMode") == "MASK" else 0.0,
+                   # BLEND with a texture (Quaternius street decals) is drawn as a cut-out too: no sorting needed
+                   "cutoff": (m.get("alphaCutoff", 0.5) if m.get("alphaMode") == "MASK" else
+                              0.5 if m.get("alphaMode") == "BLEND" and "baseColorTexture" in pbr else 0.0),
                    "double": bool(m.get("doubleSided", False))}
             tex = pbr.get("baseColorTexture")
             if tex is not None:

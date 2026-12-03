@@ -11,7 +11,7 @@ import numpy as np
 
 # models that never block anyone (flat or tiny)
 SKIP = ("flower", "grass", "plant", "mushroom", "path", "driveway", "ground", "lily", "crop", "road", "tile",
-        "bush", "fern", "clover", "petal", "pebble")   # P3: Quaternius plants and small stones
+        "bush", "fern", "clover", "petal", "pebble", "street", "sidewalk", "decal")   # P3: Quaternius plants and small stones
 # models where only a thin trunk or pole at the model origin blocks: (name part, radius in m)
 POLES = (("tree", 0.35), ("pine", 0.35), ("light", 0.2), ("sign", 0.15), ("parasol", 0.15), ("pole", 0.2))
 

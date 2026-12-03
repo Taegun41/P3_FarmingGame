@@ -1,11 +1,67 @@
 {
-  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것.",
-  "start": { "seed": 0, "rice": 0 },
+  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6).",
+  "start": {
+    "seed": 0,
+    "rice": 0
+  },
   "items": {
-    "rice": { "name": "벼", "unit": "개", "sell": 500 },
-    "seed": { "name": "볍씨", "unit": "개", "buy": 2000 },
-    "sickle": { "name": "낫", "unit": "자루", "buy": 0, "tool": true },
-    "pickaxe": { "name": "곡괭이", "unit": "자루", "buy": 0, "tool": true },
-    "hoe": { "name": "괭이", "unit": "자루", "buy": 0, "tool": true }
+    "rice": {
+      "name": "벼",
+      "unit": "개",
+      "sell": 500
+    },
+    "seed": {
+      "name": "볍씨",
+      "unit": "개",
+      "buy": 2000
+    },
+    "sickle": {
+      "name": "낫",
+      "unit": "자루",
+      "buy": 0,
+      "tool": true
+    },
+    "pickaxe": {
+      "name": "곡괭이",
+      "unit": "자루",
+      "buy": 0,
+      "tool": true
+    },
+    "hoe": {
+      "name": "괭이",
+      "unit": "자루",
+      "buy": 0,
+      "tool": true
+    },
+    "scarecrow_1": {
+      "name": "허수아비(하급)",
+      "unit": "개",
+      "buy": 0,
+      "scarecrow": {
+        "model": "scarecrow/scarecrow_typeB.glb",
+        "height": 2.2,
+        "radius": 1
+      }
+    },
+    "scarecrow_2": {
+      "name": "허수아비(중급)",
+      "unit": "개",
+      "buy": 0,
+      "scarecrow": {
+        "model": "scarecrow/scarecrow_typeA.glb",
+        "height": 2.6,
+        "radius": 2
+      }
+    },
+    "scarecrow_3": {
+      "name": "허수아비(상급)",
+      "unit": "개",
+      "buy": 0,
+      "scarecrow": {
+        "model": "scarecrow/scarecrow_typeC.glb",
+        "height": 3.0,
+        "radius": 3
+      }
+    }
   }
 }

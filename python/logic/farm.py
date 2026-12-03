@@ -120,6 +120,8 @@ class Farm:
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
         self.months = 0            # 지난 달 수 (사건 날짜의 난수 씨앗)
         self.force_events = False  # 시험용: 폭우·병충해·참새가 매달 온다 (main.py가 CG_EVENTS=all이면 켬)
+        self.scarecrows = {}       # 교점 (ci, cj) -> 허수아비 물건 id (data/items.json "scarecrow")
+        self.items = {}            # 물건 정보 (main.py가 data/items.json의 "items"를 넣음, 허수아비 범위)
         self.events = []           # 지난 한 달의 사건: [{"day": 1~10, "kind": "rain"|"pest", "tiles": [번호]}]
 
     # -- 칸 찾기 (균일 격자) ------------------------------------------------
@@ -188,6 +190,62 @@ class Farm:
         tile.state, tile.progress = nxt, 0
         return True, msg, True
 
+    # -- 허수아비: 칸 네 개가 만나는 교점에 세운다 --------------------------------
+    # 교점 (ci, cj) = 칸 (ci-1..ci, cj-1..cj)의 공통 꼭짓점. 반경 r이면 칸 (ci-r .. ci+r-1)^2 = (2r)^2칸을 지킨다.
+    PLACE_MIN, TAKE_MIN = 10, 5      # 세우기, 뽑기에 드는 시간(분)
+
+    def corner_target(self, pos, heading):
+        """플레이어 앞 손이 닿는 점에서 가장 가까운 교점."""
+        x = pos[0] + math.sin(heading) * self.REACH
+        z = pos[2] + math.cos(heading) * self.REACH
+        return round((x - self.ox) / self.size), round((z - self.oz) / self.size)
+
+    def corner_xz(self, c):
+        return self.ox + c[0] * self.size, self.oz + c[1] * self.size
+
+    def radius(self, kind):
+        return self.items.get(kind, {}).get("scarecrow", {}).get("radius", 1)
+
+    def covered(self, c, r):
+        """교점 c, 반경 r이 지키는 칸 좌표 (i, j) 목록."""
+        return [(i, j) for i in range(c[0] - r, c[0] + r) for j in range(c[1] - r, c[1] + r)]
+
+    def guarded(self, tile):
+        return any(tile.i in range(c[0] - self.radius(k), c[0] + self.radius(k)) and
+                   tile.j in range(c[1] - self.radius(k), c[1] + self.radius(k))
+                   for c, k in self.scarecrows.items())
+
+    def check_corner(self, c, kind):
+        """(할 수 있나, 안내). kind = 손에 든 허수아비 (없으면 None)."""
+        if c in self.scarecrows:
+            name = self.items.get(self.scarecrows[c], {}).get("name", "허수아비")
+            return True, f"E: {name} 뽑기 ({self.TAKE_MIN}분)"
+        if kind is None or self.inventory is None or self.inventory.count(kind) < 1:
+            return False, "허수아비가 없어요 (마을 농협에서 사세요)"
+        near = [self.grid.get(k) for k in self.covered(c, 1)]
+        if not any(t is not None and t.owned for t in near):
+            return False, "맞닿은 네 칸 중 내 땅이 있어야 세울 수 있어요"
+        if self.ap < self.PLACE_MIN:
+            return False, "해가 졌어요. 집에 가서 자야 해요"
+        name = self.items.get(kind, {}).get("name", "허수아비")
+        r = self.radius(kind)
+        return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호, {self.PLACE_MIN}분)"
+
+    def place_or_take(self, c, kind):
+        """교점에 허수아비를 세우거나(없으면) 뽑는다(있으면). (성공, 문구, 세운/뽑은 물건 id)"""
+        ok, msg = self.check_corner(c, kind)
+        if not ok:
+            return False, msg, None
+        if c in self.scarecrows:
+            k = self.scarecrows.pop(c)
+            self.inventory.add(k, 1)
+            self.spend(self.TAKE_MIN)
+            return True, f"{self.items.get(k, {}).get('name', '허수아비')}를 뽑았어요", k
+        self.inventory.take(kind, 1)
+        self.scarecrows[c] = kind
+        self.ap -= self.PLACE_MIN
+        return True, f"{self.items.get(kind, {}).get('name', '허수아비')}를 세웠어요. 지금 {self.now()}", kind
+
     # -- 땅 사기 (공인중개사) ---------------------------------------------------
     def for_sale(self, tile):
         return tile is not None and not tile.owned
@@ -237,6 +295,7 @@ class Farm:
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
                 sick = t.crop.counts()["sick"]
+                t.crop.guarded = self.guarded(t)
                 t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird)
                 if t.crop.eaten_last:
                     hit["bird"].append(t.number)

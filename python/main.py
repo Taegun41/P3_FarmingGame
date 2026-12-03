@@ -29,7 +29,7 @@ from minimap import RANGE, Minimap
 from minimap import SIZE as MAP_SIZE
 from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
-from scene import Instance, Scene, SphereModel
+from scene import Instance, Scene, SphereModel, load_model
 from sound import Sound
 from logic.farm import TOOLS, Farm
 from logic.economy import Economy
@@ -53,6 +53,8 @@ from rendering.water import make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
 W, H = 1280, 720
+HOTBAR = TOOLS + [("scarecrow", "허수아비")]   # P3: the last slot holds a scarecrow (5 again: next grade)
+SCARECROWS = ["scarecrow_1", "scarecrow_2", "scarecrow_3"]
 HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
 
@@ -169,6 +171,11 @@ class Game:
             self.shops = json.load(f)            # P3: what each village shop sells (logic/shop.py)
         self.inventory = Inventory(self.items["start"])
         self.farm = Farm(fc, crops, self.inventory) if fc else None
+        if self.farm:
+            self.farm.items = self.items["items"]        # P3: scarecrow ranges
+        self.scare_kind = SCARECROWS[0]          # P3: which scarecrow grade the last hotbar slot holds
+        self.scare_insts = {}                    # corner -> (Instance, collider)
+        self.target_corner = None
         self.farm_view = None
         extra = []
         if self.farm:
@@ -361,6 +368,12 @@ class Game:
             self.start_dialog(npc)
         elif self.near_house():
             self.start_sleep()
+        elif self.target_corner is not None:     # P3: holding a scarecrow: put it up or pull it out
+            ok, msg, _ = self.farm.place_or_take(self.target_corner, self.held_scarecrow())
+            if ok:
+                self.sync_scarecrows()
+                self.sound.play("tool_seed", self.player.pos)
+            self.say(msg)
         elif self.target_tile is not None:
             self.start_swing(self.target_tile, TOOLS[self.tool][0])
         else:
@@ -634,7 +647,41 @@ class Game:
         self.message, self.message_t = msg, seconds
 
     def select_tool(self, k):
-        self.tool = k % len(TOOLS)
+        k %= len(HOTBAR)
+        if HOTBAR[k][0] == "scarecrow" and self.tool == k:   # 5 again: next grade the player owns
+            owned = [s for s in SCARECROWS if self.inventory.count(s)] or SCARECROWS
+            i = owned.index(self.scare_kind) if self.scare_kind in owned else -1
+            self.scare_kind = owned[(i + 1) % len(owned)]
+        self.tool = k
+
+    def holding_scarecrow(self):
+        return HOTBAR[self.tool][0] == "scarecrow"
+
+    def held_scarecrow(self):
+        """The scarecrow grade in hand, or None if the player has none of it."""
+        if self.inventory.count(self.scare_kind):
+            return self.scare_kind
+        return next((s for s in SCARECROWS if self.inventory.count(s)), None)
+
+    def sync_scarecrows(self):
+        """P3: scarecrow models and colliders follow farm.scarecrows (logic)."""
+        for c in list(self.scare_insts):
+            if c not in self.farm.scarecrows:
+                inst, col = self.scare_insts.pop(c)
+                self.scene.colliders.remove(col)
+        for c, kind in self.farm.scarecrows.items():
+            if c in self.scare_insts:
+                continue
+            sc = self.items["items"][kind]["scarecrow"]
+            model = load_model(sc["model"])
+            lo, hi = model.bounds
+            k = sc["height"] / (hi[1] - lo[1])
+            x, z = self.farm.corner_xz(c)
+            inst = Instance(model, (x, -lo[1] * k, z), 180.0, k)
+            self.renderer.upload(model)
+            col = ("circle", np.array([x, z]), 0.4, sc["height"])
+            self.scene.colliders.append(col)
+            self.scare_insts[c] = (inst, col)
 
     def teleport_to(self, area):
         """Move the player, the dog and the ball next to the bus stop of another area."""
@@ -740,9 +787,12 @@ class Game:
         ex = (self.areas.get(self.area) or {}).get("exit") if self.areas and self.area else None
         if ex and self.bus_t is None and self.sleep is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
-        self.target_tile = None
+        self.target_tile = self.target_corner = None
         if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
-            self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
+            if self.holding_scarecrow():          # P3: a scarecrow goes on a corner, not on a tile
+                self.target_corner = self.farm.corner_target(self.player.pos, self.player.inst.heading)
+            else:
+                self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
         for n in self.npcs:
             n.update(dt)
         if self.farm and self.sleep is None and self.intro is None:   # P3: the sun follows the clock
@@ -761,6 +811,8 @@ class Game:
             self.hint = f"E: {npc.name}에게 말 걸기"
         elif self.bus_t is None and self.near_house():
             self.hint = "E: 잠자기 (한 달 지나기)"
+        elif self.target_corner is not None:
+            self.hint = self.farm.check_corner(self.target_corner, self.held_scarecrow())[1]
         elif self.target_tile is not None:
             self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, TOOLS[self.tool][0])[1]
         else:
@@ -788,6 +840,7 @@ class Game:
             farm_insts = [i for key, insts in self.farm_view.by_tile.items()
                           if self.farm.grid[key].state not in states for i in insts]
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
+        farm_insts = farm_insts + [i for i, _ in self.scare_insts.values()]   # P3: scarecrows
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
         if "forest" in HIDE:
             forest = {id(i) for i in getattr(self, "forest_insts", ())}
@@ -812,6 +865,18 @@ class Game:
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
+        c = self.target_corner                        # P3: scarecrow spot and the tiles it would guard
+        if c is not None:
+            kind = self.farm.scarecrows.get(c) or self.held_scarecrow() or self.scare_kind
+            r = self.farm.radius(kind)
+            ok = self.farm.check_corner(c, self.held_scarecrow())[0]
+            x0, z0 = self.farm.corner_xz((c[0] - r, c[1] - r))
+            x1, z1 = self.farm.corner_xz((c[0] + r, c[1] + r))
+            x, z = self.farm.corner_xz(c)
+            col = (1.0, 0.85, 0.2) if c in self.farm.scarecrows else (0.3, 1.0, 0.4) if ok else (1.0, 0.4, 0.3)
+            self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.1, z1])),
+                                      (np.array([x - 0.3, 0.0, z - 0.3]), np.array([x + 0.3, 2.0, z + 0.3]))],
+                                     view, proj, col)
         t = self.target_tile                          # P3: outline the tile in front of the player
         if t is not None:
             ok = self.farm.check(t, TOOLS[self.tool][0])[0]
@@ -915,19 +980,24 @@ class Game:
             h.text(f"오늘 남은 시간 {left // 60}시간 {left % 60:02d}분" if left else "해가 졌어요 (집에서 E: 잠자기)",
                    28, 86, 18, (1, 1, 1, 1) if left else (1, 0.75, 0.5, 1))
             self.draw_clock()
-        n, s, gap = len(TOOLS), 68, 8                 # hotbar
+        n, s, gap = len(HOTBAR), 68, 8                # hotbar
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
-        for k, (_, name) in enumerate(TOOLS):
+        for k, (_, name) in enumerate(HOTBAR):
             x = x0 + k * (s + gap)
             h.rect(x, y0, s, s, (0.05, 0.08, 0.06, 0.6))
             if k == self.tool:
                 h.frame(x - 3, y0 - 3, s + 6, s + 6, 3, (1.0, 0.85, 0.2, 1.0))
             h.text(str(k + 1), x + 6, y0 + 3, 14, (1, 1, 1, 0.75))
-            key = TOOLS[k][0]
+            key = HOTBAR[k][0]
+            if key == "scarecrow":                    # P3: grade in hand and how many of it
+                held = self.held_scarecrow() or self.scare_kind
+                key, name = held, "허수아비"
+                h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
+                       x + s - 30, y0 + 3, 13, (1, 0.9, 0.6, 1))
             have = self.inventory.count(key)          # P3: tools must be bought; dim when not owned
             h.text(name, x + s / 2, y0 + s / 2 + 4, 18, (1, 1, 1, 1) if have else (1, 1, 1, 0.3),
                    center=True, middle=True)
-            if key == "seed":                         # seed left, bottom right of the slot
+            if key == "seed" or key in SCARECROWS:    # seed / scarecrows left, bottom right of the slot
                 c = str(have)
                 cw, _ = h.text_size(c, 14)
                 h.text(c, x + s - cw - 5, y0 + s - 19, 14, (1, 0.6, 0.5, 1) if c == "0" else (1, 1, 1, 0.9))
@@ -1198,8 +1268,8 @@ def main():
                     game.interact()                   # P3: bus at a stop, otherwise wave
                 elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:
                     game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
-                elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar
+                elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5):
+                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar (5 again: next scarecrow grade)
                 elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and game.land_open:   # P3: buy the tiles
                     game.land_buy()
                 elif e.key == pygame.K_SPACE and game.dialog is not None:   # P3: next line

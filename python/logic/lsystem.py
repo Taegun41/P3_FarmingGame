@@ -82,6 +82,7 @@ class RiceCrop:
         self.pest_now = True                  # 이번 달 병충해가 돌았나 (농장이 달마다 정함)
         self.eaten = 0                        # P3: 참새가 먹은 이삭 수 (누적)
         self.eaten_last = 0                   # 지난 한 달에 먹힌 이삭 수
+        self.guarded = False                  # P3: 허수아비가 지키는 칸이면 참새 피해 확률이 줄어든다
         self.pest_prep = self.rain_prep = False   # 방제·폭우 대비 (4·7단계에서 연결)
         self.hills = []
 
@@ -169,6 +170,8 @@ class RiceCrop:
 
     def _birds(self):                         # P3 참새: 확률 규칙 P -> E (P2의 쭉정이 기호를 그대로 쓴다)
         rate = self.cfg["prob"].get("birdRate", 0.35)
+        if self.guarded:                      # 허수아비: P -> E 확률에 배율을 곱한다
+            rate *= self.cfg["prob"].get("scarecrowFactor", 0.2)
         before = count("".join(st.string for st in self.stems()), "P")
         for st in self.stems():
             rng = st.rng

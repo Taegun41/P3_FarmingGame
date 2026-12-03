@@ -2,7 +2,8 @@
 이 모듈은 OpenGL과 pygame을 모른다.
 """
 MONTH_DAYS = 30
-DAY_START, DAY_END = 6 * 60, 18 * 60     # 분: 하루 일할 수 있는 시간 6:00 ~ 18:00 (행동력 대신)
+DAY_START, DAY_END = 6 * 60, 18 * 60     # 분: 해가 떠 있는 시간 6:00 ~ 18:00 (시계 UI의 반원)
+WORK_END = 16 * 60                       # 분: 16:00이 되면 너무 피곤해서 농사일을 못 한다 (행동력 대신)
 
 
 def clock_text(minute):

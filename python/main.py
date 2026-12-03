@@ -31,7 +31,7 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel, load_model
 from sound import Sound
-from logic.farm import TOOLS, Farm
+from logic.farm import TIRED, TOOLS, Farm
 from logic.economy import Economy
 from logic.inventory import Inventory
 from logic import shop as shoplib
@@ -248,6 +248,7 @@ class Game:
         self.tool = 0                            # index into TOOLS (hotbar slot)
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
+        self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (16:00)
         self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
         self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
@@ -719,6 +720,9 @@ class Game:
             self.swing = None
 
     def say(self, msg, seconds=1.8):
+        if msg == TIRED:                              # P3: shown as the big banner, not the small message
+            self.tired_t = 3.5
+            return
         self.message, self.message_t = msg, seconds
 
     def select_tool(self, k):
@@ -858,6 +862,16 @@ class Game:
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
+        if self.farm and not self.riding and self.sleep is None and self.intro is None and self.bus_t is None:
+            step = float(np.hypot(*(self.player.pos - before)[[0, 2]]))
+            if step < 3.0:                            # P3: walking makes the clock tick a little (not teleports)
+                self.farm.walk(step)
+        if self.farm:                                 # P3: 16:00 -> the banner once, again when trying to work
+            if self.farm.tired and not self.tired_seen and self.sleep is None:
+                self.tired_seen, self.tired_t = True, 3.5
+            elif not self.farm.tired:
+                self.tired_seen = False
+        self.tired_t = max(0.0, self.tired_t - dt)
         if self.riding:                               # P3: the scooter goes where the player goes
             self.vehicle.pos[0], self.vehicle.pos[2] = self.player.pos[0], self.player.pos[2]
             self.vehicle.heading = self.player.inst.heading
@@ -1063,18 +1077,11 @@ class Game:
             self.draw_debug_overlay(view, proj)
         if self.sun_overlay:
             self.draw_sun_overlay(view, proj)
-        h.rect(16, 16, 330, 110, (0.05, 0.08, 0.06, 0.55))
-        place = {"farm": "농장", "village": "마을"}.get(self.area, "")
-        h.text(f"{self.calendar.month}월   돈 {self.economy.money:,}원", 28, 22, 22)
-        if place:
-            h.text(place, 300, 24, 18, (0.8, 1.0, 0.8, 1))
-        eco = self.economy
-        h.text(f"빚 {eco.debt:,}원 (월 {eco.rate * 100:g}%)", 28, 56, 18, (1.0, 0.7, 0.6, 1))
-        if self.farm:
-            left = self.farm.ap
-            h.text(f"오늘 남은 시간 {left // 60}시간 {left % 60:02d}분" if left else "해가 졌어요 (집에서 E: 잠자기)",
-                   28, 86, 18, (1, 1, 1, 1) if left else (1, 0.75, 0.5, 1))
-            self.draw_clock()
+        x = 16
+        if self.farm:                                 # P3: wooden panels (ElvGames 9-slice): clock | month, money, debt
+            self.draw_clock(x, 16)
+            x += self.CLOCK_W + 8
+        self.draw_status(x, 16)
         n, s, gap = len(HOTBAR), 70, 6                # hotbar (ElvGames slots, 20 px x 3.5)
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
         for k, (_, name) in enumerate(HOTBAR):
@@ -1108,6 +1115,12 @@ class Game:
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
+        if self.tired_t > 0:                          # P3: 16:00, too tired to work
+            a = min(1.0, self.tired_t / 0.4)
+            w, th = h.text_size(TIRED, 32)
+            h.nine(self.UI + "Inventory_background.png", W / 2 - w / 2 - 40, H / 2 - 120, w + 80, th + 56, 6, 3,
+                   (1, 1, 1, a))
+            h.text(TIRED, W / 2, H / 2 - 92, 32, (self.INK[0], self.INK[1], self.INK[2], a), center=True, shadow=False)
         h.end()
 
 
@@ -1133,27 +1146,59 @@ class Game:
             if s["phase"] == "work":
                 h.text("잠드는 중...", W / 2, H / 2, 26, (1, 1, 1, 0.9), center=True, middle=True)
 
-    def draw_clock(self):
-        """P3: clock at the top right (instead of action points). The dial and hands are dots, like the opening chart."""
-        h = self.hud
+    # P3 status panels: ElvGames wooden frame (9-slice) with dark ink, like the hotbar and inventory
+    CLOCK_W, PANEL_H, STATUS_W = 196, 172, 280
+    SEASONS = {3: (1, "봄"), 4: (1, "봄"), 5: (1, "봄"), 6: (2, "여름"), 7: (2, "여름"), 8: (2, "여름"),
+               9: (3, "가을"), 10: (3, "가을"), 11: (3, "가을"), 12: (4, "겨울"), 1: (4, "겨울"), 2: (4, "겨울")}
+    RED_INK = (0.66, 0.2, 0.16, 1)
+
+    def pixel_disc(self, cx, cy, r, fill, rim):
+        """A small pixel-art disc (sun, coin) made of 2 px squares."""
+        for iy in range(-r, r + 1, 2):
+            for ix in range(-r, r + 1, 2):
+                d = math.hypot(ix, iy)
+                if d <= r:
+                    self.hud.rect(cx + ix - 1, cy + iy - 1, 2, 2, rim if d > r - 3 else fill)
+
+    def draw_clock(self, x, y):
+        """P3: the day as the sun on a half circle from 6:00 (left) to 18:00 (right).
+        Work stops at 16:00 (red tick): the sun stops there until the player sleeps."""
+        h, ink = self.hud, self.INK
+        w, hh = self.CLOCK_W, self.PANEL_H
+        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 6, 3)
         minute = self.farm.minute
-        cx, cy, r = 80, 200, 54                              # P3: on the left, under the money and debt panel
-        h.rect(cx - r - 10, cy - r - 10, 2 * r + 20, 2 * r + 48, (0.05, 0.08, 0.06, 0.55))
-        for k in range(60):                                  # rim
-            a = k / 60 * 2 * math.pi
-            big = k % 5 == 0
-            sz = 4 if big else 2
-            h.rect(cx + math.sin(a) * r - sz / 2, cy - math.cos(a) * r - sz / 2, sz, sz,
-                   (1, 0.9, 0.6, 1) if big else (1, 1, 1, 0.5))
-        dusk = max(0.0, (minute - 16 * 60) / 120)            # the last two hours glow orange
-        for hand, length, col, size in (((minute / 60) % 12 / 12, 0.55, (1, 0.85 - 0.4 * dusk, 0.5 - 0.3 * dusk, 1), 4),
-                                        ((minute % 60) / 60, 0.85, (1, 1, 1, 0.95), 3)):
-            a = hand * 2 * math.pi
-            for k in range(int(r * length / 2)):
-                d = k * 2
-                h.rect(cx + math.sin(a) * d - size / 2, cy - math.cos(a) * d - size / 2, size, size, col)
-        h.rect(cx - 4, cy - 4, 8, 8, (1, 0.9, 0.6, 1))
-        h.text(clock_text(minute), cx, cy + r + 8, 20, center=True)
+        cx, cy, R = x + w / 2, y + 104, 68
+        for k in range(49):                                  # the sun's path, dusk part (after 16:00) darker
+            a = math.pi * (1 - k / 48)
+            col = (0.78, 0.58, 0.36, 1) if 6 + k / 4 <= 16 else (0.55, 0.45, 0.55, 1)
+            h.rect(cx + R * math.cos(a) - 2, cy - R * math.sin(a) - 2, 4, 4, col)
+        for hr in (6, 9, 12, 15, 16, 18):                    # hour ticks, 16:00 = time to rest
+            a = math.pi * (1 - (hr - 6) / 12)
+            h.rect(cx + R * math.cos(a) - 4, cy - R * math.sin(a) - 4, 8, 8, self.RED_INK if hr == 16 else ink)
+        a = math.pi * (1 - (minute / 60 - 6) / 12)
+        tired = self.farm.tired
+        self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), 11,
+                        (0.98, 0.55, 0.25, 1) if tired else (0.99, 0.82, 0.25, 1), (0.8, 0.4, 0.12, 1))
+        h.text(clock_text(minute), cx, cy + 12, 24, self.RED_INK if tired else ink, center=True, shadow=False)
+        h.text("6시", cx - R, cy + 16, 14, ink, center=True, shadow=False)
+        h.text("18시", cx + R, cy + 16, 14, ink, center=True, shadow=False)
+
+    def draw_status(self, x, y):
+        """P3: month and season, where the player is, money and debt."""
+        h, ink, eco = self.hud, self.INK, self.economy
+        w, hh = self.STATUS_W, self.PANEL_H
+        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 6, 3)
+        n, name = self.SEASONS.get(self.calendar.month, (1, "봄"))
+        h.draw_image(f"icons/MV Icons Farm Tools/Individual Icons/season{n}.png", x + 20, y + 20, 1.3)
+        h.text(f"{self.calendar.month}월 {name}", x + 72, y + 26, 26, ink, shadow=False)
+        place = {"farm": "농장", "village": "마을"}.get(self.area, "")
+        if place:
+            pw, _ = h.text_size(place, 16)
+            h.text(place, x + w - 24 - pw, y + 34, 16, (0.35, 0.5, 0.25, 1), shadow=False)
+        self.pixel_disc(x + 34, y + 94, 11, (0.93, 0.72, 0.24, 1), (0.6, 0.38, 0.1, 1))   # coin
+        h.text(f"{eco.money:,}원", x + 54, y + 80, 26, ink, shadow=False)
+        h.text(f"빚 {eco.debt:,}원", x + 22, y + 116, 19, self.RED_INK, shadow=False)
+        h.text(f"월 이자 {eco.rate * 100:g}%", x + 22, y + 140, 15, self.RED_INK, shadow=False)
 
     LAND_COLORS = {"wild_grass": (0.45, 0.68, 0.35), "wild_rock": (0.55, 0.55, 0.55), "wild_tree": (0.18, 0.42, 0.2),
                    "cleared": (0.72, 0.62, 0.42), "tilled": (0.5, 0.36, 0.22), "planted": (0.4, 0.6, 0.25),

@@ -25,6 +25,8 @@
   "player": { "model": "mini-characters/character-male-a.glb", "pos": [434, 0, 15], "rotY": -90 },
   "dog": { "model": "cube-pets/animal-dog.glb", "pos": [435.5, 0, 17], "home": [435.5, 0, 17], "wanderRadius": 3 },
   "house": { "door": [400, -25.5], "reach": 2.5 },
+  "vehicle": { "model": "car-kit/kart-oobi.glb", "pos": [430.5, 0, 18.5], "rotY": -90, "name": "스쿠터",
+               "speed": [9.0, 16.0], "seat": 0.55 },
   "npcs": [
     { "id": "chief", "name": "이장님", "model": "mini-characters/character-male-e.glb", "pos": [437.5, 0, 12.5], "rotY": -125,
       "role": "talk",

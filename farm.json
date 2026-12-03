@@ -1,16 +1,16 @@
 {
-  "include": "village.json",
+  "include": "scene.json",
   "ground": { "size": 1000, "color": "#7cb85a" },
   "camera": { "fixed": false, "yaw": 0, "pitch": 55, "dist": 16, "fov": 35, "zoom": [9, 22] },
   "areas": {
-    "village": { "center": [0, 0],   "half": [60, 60], "arrive": [40, 4] },
+    "village": { "center": [0, 0],   "half": [78, 78] },
     "farm":    { "center": [400, 0], "half": [44, 44], "margin": 16,
                  "forest": { "inner": 5, "outer": 9, "spacing": 3.3, "chunks": 8,
                              "wall": { "height": [7, 10], "color": "#2c4a2a" },
                              "keepOut": [[436, 8, 470, 22], [352, 18, 384, 48]] },
                  "exit": [440, 10, 446, 20], "arrive": [434, 15] }
   },
-  "busStops": { "village": [44, -2], "farm": [442, 15] },
+  "busStops": { "village": [62, 20], "farm": [442, 15] },
   "farm": {
     "origin": [348, -52], "tile": 4, "cols": 26, "rows": 26,
     "within": [357, -43, 443, 43],
@@ -28,6 +28,8 @@
   "merchant": { "model": "mini-characters/character-female-c.glb", "pos": [437, 0, 11], "rotY": -37,
                 "name": "쌀가게 상인", "reach": 2.2 },
   "props": [
+    { "model": "city-kit-commercial/detail-awning.glb", "pos": [62, 0, 18], "rotY": 0 },
+    { "model": "car-kit/van.glb", "pos": [66, 0, 20], "rotY": 0 },
     { "model": "city-kit-suburban/building-type-o.glb", "pos": [400, 0, -30], "rotY": 0 },
     { "model": "quaternius-nature/CommonTree_1.gltf", "pos": [389, 0, -31], "rotY": 20 },
     { "model": "quaternius-nature/Pine_1.gltf", "pos": [411, 0, -31], "rotY": 0 },

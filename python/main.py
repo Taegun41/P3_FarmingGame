@@ -285,6 +285,12 @@ class Game:
         if self.farm and fa:
             self.meter = SunlightMeter(self.renderer, fa["center"], fa["half"])
             self.measure_sunlight()
+        # P3 (testing): CG_START=village starts at the village bus stop instead of the farm
+        start = os.environ.get("CG_START")
+        if start and self.areas and start in self.areas and start != self.area:
+            self.teleport_to(start)
+            if self.farm:
+                self.farm.refill()                   # no bus hour spent at the start
 
     # -- areas and bus (P3) ------------------------------------------------
     BUS_RADIUS = 3.0        # m, how close to the stop the player must be

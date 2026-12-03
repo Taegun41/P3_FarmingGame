@@ -11,6 +11,7 @@ import random
 import numpy as np
 
 from physics import make_collider
+from rendering.paddy import PaddyModel
 from rendering.plant_mesh import build_crop_model
 from scene import Instance, load_model
 
@@ -39,6 +40,7 @@ class FarmView:
         self.farm, self.scene, self.renderer = farm, scene, renderer
         self.by_tile = {}
         self.crop_inst = {}          # (i, j) -> 벼 메시 Instance (타임랩스가 크기를 키움)
+        self.paddy = {}              # P3: 칸 상태 -> 논 모델 (tilled, planted, ripe)
         self.colliders = []          # 나무 줄기 (main.py가 scene.colliders에 더함)
         for t in farm.tiles:
             self.refresh(t)
@@ -74,7 +76,11 @@ class FarmView:
                              rng.uniform(0, 360))
             self.colliders.append(("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0))
         elif tile.state in ("tilled", "planted", "ripe"):
-            self._put(out, "nature-kit/crops_dirtDoubleRow.glb", cx, cz, s * 0.95, y=DIRT_LIFT)
+            # P3: 코드로 만든 논 메시(rendering/paddy.py), 상태마다 하나를 모든 칸이 같이 씀. 칸을 꽉 채워 이웃과 이어짐
+            if tile.state not in self.paddy:
+                self.paddy[tile.state] = PaddyModel(tile.state, s)
+                self.renderer.upload(self.paddy[tile.state])
+            out.append(Instance(self.paddy[tile.state], (cx, 0.0, cz)))
             if tile.crop is not None:                     # 벼: L-시스템 문자열 -> 3D 굴성 터틀 메시 (칸당 하나)
                 inst = Instance(build_crop_model(tile.crop, s), (cx, DIRT_LIFT, cz))
                 self.crop_inst[(tile.i, tile.j)] = inst

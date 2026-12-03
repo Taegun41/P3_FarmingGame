@@ -37,14 +37,17 @@ class Instance:
         self.pos = np.array(pos, float)
         self.heading = math.radians(rot_y_deg)   # radians around +Y
         self.scale = s
+        self.stretch = 1.0                        # P3: extra scale along the model's own x (road pieces fit a gap)
         self.animator = gltf.Animator(model, clip) if model.clips else None
         self._static_world = model.world_matrices(model.rest_pose())
 
     def matrix(self):
-        key = (*self.pos, self.heading, self.scale)
+        key = (*self.pos, self.heading, self.scale, self.stretch)
         if key != getattr(self, "_key", None):       # recompute only after a change
             self._key = key
             self._matrix = translate(*self.pos) @ rotate_y(self.heading) @ scale(self.scale)
+            if self.stretch != 1.0:
+                self._matrix = self._matrix @ np.diag([self.stretch, 1.0, 1.0, 1.0])
         return self._matrix
 
     def node_world(self):
@@ -56,7 +59,7 @@ class Instance:
     def aabb(self):
         """World-space axis-aligned box from the rest-pose bounds.
         A starting point for collision, picking, or a BVH (W10, W11)."""
-        key = (*self.pos, self.heading, self.scale)
+        key = (*self.pos, self.heading, self.scale, self.stretch)
         if key != getattr(self, "_aabb_key", None):   # P3: cache, recompute only after a move
             lo, hi = self.model.bounds
             corners = np.array([[x, y, z, 1] for x in (lo[0], hi[0])
@@ -147,4 +150,6 @@ class Scene:
         model = load_model(desc["model"])
         kit = desc["model"].split("/")[0]
         s = desc.get("scale", 1.0) * self.kit_scale.get(kit, 1.0)
-        return Instance(model, desc.get("pos", (0, 0, 0)), desc.get("rotY", 0.0), s)
+        inst = Instance(model, desc.get("pos", (0, 0, 0)), desc.get("rotY", 0.0), s)
+        inst.stretch = desc.get("stretch", 1.0)
+        return inst

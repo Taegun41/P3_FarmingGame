@@ -55,7 +55,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -35.498,
+    -33.0,
     0.11,
     -16
    ],
@@ -65,7 +65,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -39.998,
+    -37.5,
     0.11,
     -16
    ],
@@ -75,7 +75,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -44.498,
+    -42.0,
     0.11,
     -16
    ],
@@ -85,7 +85,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -48.998,
+    -46.5,
     0.11,
     -16
    ],
@@ -95,7 +95,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -53.498,
+    -51.0,
     0.11,
     -16
    ],
@@ -105,7 +105,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -57.998,
+    -55.5,
     0.11,
     -16
    ],
@@ -115,7 +115,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -13.5,
+    -60.0,
     0.11,
     -16
    ],
@@ -125,7 +125,95 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -9.0,
+    -15.094,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -10.781,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -6.469,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -2.156,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    2.156,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    6.469,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    10.781,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    15.094,
+    0.11,
+    -16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    33.0,
     0.11,
     -16
    ],
@@ -135,7 +223,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -4.5,
+    37.5,
     0.11,
     -16
    ],
@@ -145,7 +233,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    0.0,
+    42.0,
     0.11,
     -16
    ],
@@ -155,7 +243,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    4.5,
+    46.5,
     0.11,
     -16
    ],
@@ -165,7 +253,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    9.0,
+    51.0,
     0.11,
     -16
    ],
@@ -175,7 +263,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    13.5,
+    55.5,
     0.11,
     -16
    ],
@@ -185,7 +273,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    35.498,
+    60.0,
     0.11,
     -16
    ],
@@ -195,57 +283,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    39.998,
-    0.11,
-    -16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    44.498,
-    0.11,
-    -16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    48.998,
-    0.11,
-    -16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    53.498,
-    0.11,
-    -16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    57.998,
-    0.11,
-    -16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    -35.498,
+    -33.0,
     0.11,
     16
    ],
@@ -255,7 +293,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -39.998,
+    -37.5,
     0.11,
     16
    ],
@@ -265,7 +303,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -44.498,
+    -42.0,
     0.11,
     16
    ],
@@ -275,7 +313,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -48.998,
+    -46.5,
     0.11,
     16
    ],
@@ -285,7 +323,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -53.498,
+    -51.0,
     0.11,
     16
    ],
@@ -295,7 +333,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -57.998,
+    -55.5,
     0.11,
     16
    ],
@@ -305,7 +343,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -13.5,
+    -60.0,
     0.11,
     16
    ],
@@ -315,7 +353,95 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -9.0,
+    -15.094,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -10.781,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -6.469,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -2.156,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    2.156,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    6.469,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    10.781,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    15.094,
+    0.11,
+    16
+   ],
+   "rotY": 0,
+   "scale": 0.75,
+   "stretch": 0.9583
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    33.0,
     0.11,
     16
    ],
@@ -325,7 +451,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    -4.5,
+    37.5,
     0.11,
     16
    ],
@@ -335,7 +461,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    0.0,
+    42.0,
     0.11,
     16
    ],
@@ -345,7 +471,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    4.5,
+    46.5,
     0.11,
     16
    ],
@@ -355,7 +481,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    9.0,
+    51.0,
     0.11,
     16
    ],
@@ -365,7 +491,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    13.5,
+    55.5,
     0.11,
     16
    ],
@@ -375,57 +501,7 @@
   {
    "model": "quaternius-city/Street_2Lane.gltf",
    "pos": [
-    35.498,
-    0.11,
-    16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    39.998,
-    0.11,
-    16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    44.498,
-    0.11,
-    16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    48.998,
-    0.11,
-    16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    53.498,
-    0.11,
-    16
-   ],
-   "rotY": 0,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    57.998,
+    60.0,
     0.11,
     16
    ],
@@ -437,7 +513,7 @@
    "pos": [
     -24,
     0.11,
-    -27.498
+    -25.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -447,7 +523,7 @@
    "pos": [
     -24,
     0.11,
-    -31.998
+    -29.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -457,7 +533,7 @@
    "pos": [
     -24,
     0.11,
-    -36.498
+    -34.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -467,7 +543,7 @@
    "pos": [
     -24,
     0.11,
-    -40.998
+    -38.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -477,7 +553,7 @@
    "pos": [
     -24,
     0.11,
-    -45.498
+    -43.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -487,7 +563,7 @@
    "pos": [
     -24,
     0.11,
-    -49.998
+    -47.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -497,7 +573,7 @@
    "pos": [
     -24,
     0.11,
-    -6.75
+    -52.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -507,7 +583,51 @@
    "pos": [
     -24,
     0.11,
-    -2.25
+    -6.938
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -24,
+    0.11,
+    -2.312
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -24,
+    0.11,
+    2.312
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -24,
+    0.11,
+    6.938
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    -24,
+    0.11,
+    25.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -517,7 +637,7 @@
    "pos": [
     -24,
     0.11,
-    2.25
+    29.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -527,7 +647,7 @@
    "pos": [
     -24,
     0.11,
-    6.75
+    34.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -537,7 +657,7 @@
    "pos": [
     -24,
     0.11,
-    27.498
+    38.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -547,7 +667,7 @@
    "pos": [
     -24,
     0.11,
-    31.998
+    43.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -557,7 +677,7 @@
    "pos": [
     -24,
     0.11,
-    36.498
+    47.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -567,27 +687,7 @@
    "pos": [
     -24,
     0.11,
-    40.998
-   ],
-   "rotY": 90,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    -24,
-    0.11,
-    45.498
-   ],
-   "rotY": 90,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    -24,
-    0.11,
-    49.998
+    52.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -597,7 +697,7 @@
    "pos": [
     24,
     0.11,
-    -27.498
+    -25.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -607,7 +707,7 @@
    "pos": [
     24,
     0.11,
-    -31.998
+    -29.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -617,7 +717,7 @@
    "pos": [
     24,
     0.11,
-    -36.498
+    -34.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -627,7 +727,7 @@
    "pos": [
     24,
     0.11,
-    -40.998
+    -38.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -637,7 +737,7 @@
    "pos": [
     24,
     0.11,
-    -45.498
+    -43.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -647,7 +747,7 @@
    "pos": [
     24,
     0.11,
-    -49.998
+    -47.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -657,7 +757,7 @@
    "pos": [
     24,
     0.11,
-    -6.75
+    -52.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -667,7 +767,51 @@
    "pos": [
     24,
     0.11,
-    -2.25
+    -6.938
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    -2.312
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    2.312
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    6.938
+   ],
+   "rotY": 90,
+   "scale": 0.75,
+   "stretch": 1.0278
+  },
+  {
+   "model": "quaternius-city/Street_2Lane.gltf",
+   "pos": [
+    24,
+    0.11,
+    25.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -677,7 +821,7 @@
    "pos": [
     24,
     0.11,
-    2.25
+    29.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -687,7 +831,7 @@
    "pos": [
     24,
     0.11,
-    6.75
+    34.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -697,7 +841,7 @@
    "pos": [
     24,
     0.11,
-    27.498
+    38.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -707,7 +851,7 @@
    "pos": [
     24,
     0.11,
-    31.998
+    43.0
    ],
    "rotY": 90,
    "scale": 0.75
@@ -717,7 +861,7 @@
    "pos": [
     24,
     0.11,
-    36.498
+    47.5
    ],
    "rotY": 90,
    "scale": 0.75
@@ -727,27 +871,7 @@
    "pos": [
     24,
     0.11,
-    40.998
-   ],
-   "rotY": 90,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    24,
-    0.11,
-    45.498
-   ],
-   "rotY": 90,
-   "scale": 0.75
-  },
-  {
-   "model": "quaternius-city/Street_2Lane.gltf",
-   "pos": [
-    24,
-    0.11,
-    49.998
+    52.0
    ],
    "rotY": 90,
    "scale": 0.75

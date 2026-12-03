@@ -56,6 +56,7 @@ class Tile:
         self.state = state
         self.x0, self.z0, self.size = x0, z0, size
         self.fenced = fenced               # 울타리 안 (야생 동물로부터 안전)
+        self.owned = fenced                # 내 땅인가: 처음엔 울타리 안 논만, 나머지는 공인중개사에게 산다
         self.progress = 0                  # 여러 번 쳐야 하는 칸에서 지금까지 친 횟수
         self.crop = None                   # 심은 벼 (logic.lsystem.RiceCrop)
         self.sunlight = 1.0                # 이번 달 일조량 0~1 (3·4단계에서 shadow map으로 측정, 지금은 F8로 시험)
@@ -136,6 +137,8 @@ class Farm:
     # -- 행동 ---------------------------------------------------------------
     def check(self, tile, tool):
         """(할 수 있나, 안내 문구)"""
+        if not tile.owned:
+            return False, f"{STATE_NAME[tile.state]}: 남의 땅이에요 (마을 공인중개사에게 사세요)"
         if tile.state == WILD_TREE:
             return False, "나무: 지금은 벨 수 없어요 (도끼는 추후)"
         if tile.state == PLANTED and tile.crop is not None:
@@ -184,6 +187,21 @@ class Farm:
             tile.crop = None
         tile.state, tile.progress = nxt, 0
         return True, msg, True
+
+    # -- 땅 사기 (공인중개사) ---------------------------------------------------
+    def for_sale(self, tile):
+        return tile is not None and not tile.owned
+
+    def buy_tiles(self, tiles, economy, price):
+        """칸들을 산다(칸당 price원). (샀나, 값)"""
+        tiles = [t for t in tiles if self.for_sale(t)]
+        cost = price * len(tiles)
+        if not tiles or economy.money < cost:
+            return False, cost
+        economy.money -= cost
+        for t in tiles:
+            t.owned = True
+        return True, cost
 
     def refill(self):
         """새 날(잠에서 깸): 다시 6:00."""

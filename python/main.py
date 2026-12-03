@@ -252,6 +252,8 @@ class Game:
         self.hud = Hud(W, H)
         self.shop_open = False                   # P3: merchant window (E at the merchant)
         self.inv_open = False                    # P3: inventory window (I)
+        self.land_open = False                   # P3: the realtor's farm map (click tiles to buy)
+        self.land_sel = set()                    # selected tiles (i, j)
         self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
@@ -349,8 +351,8 @@ class Game:
         if self.dialog is not None:              # E: next line
             self.advance_dialog()
             return
-        if self.shop_open:                       # E again closes the shop window
-            self.shop_open = False
+        if self.shop_open or self.land_open:     # E again closes the shop window or the farm map
+            self.shop_open = self.land_open = False
             return
         npc = self.near_npc()
         if self.near_stop():
@@ -540,11 +542,43 @@ class Game:
         self.say(msg)
         self.sound.play("select")
 
+    # -- the realtor's farm map (P3): a 2D grid of the farm, click tiles to select, Enter to buy ---------
+    LAND_CELL = 17
+
     def open_land_map(self):
-        self.say("땅 지도는 곧 열려요 (준비 중)")
+        if not self.farm:
+            return
+        self.shop_open, self.land_open, self.land_sel = False, True, set()
+
+    def land_rect(self):
+        f, c = self.farm, self.LAND_CELL
+        w, h = f.cols * c, f.rows * c
+        return (W - w) / 2, (H - h) / 2 + 10, c
+
+    def land_click(self, mx, my):
+        x0, y0, c = self.land_rect()
+        i, j = int((mx - x0) // c), int((my - y0) // c)
+        t = self.farm.grid.get((i, j))
+        if t is None or not self.farm.for_sale(t):
+            return
+        self.land_sel ^= {(i, j)}
+        self.sound.play("select")
+
+    def land_buy(self):
+        price = self.shops.get("realtor", {}).get("landPrice", 0)
+        tiles = [self.farm.grid[k] for k in self.land_sel]
+        ok, cost = self.farm.buy_tiles(tiles, self.economy, price)
+        if ok:
+            self.say(f"땅 {len(tiles)}칸을 {cost:,}원에 샀어요")
+            self.land_sel = set()
+        else:
+            self.say("고른 칸이 없어요" if not tiles else f"돈이 모자라요 ({cost:,}원 필요)")
 
     def close_panel(self):
         """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
+        if self.land_open:
+            self.land_open = False
+            return True
         if self.dialog is not None:               # skip to the end of the conversation
             self.dialog["i"] = len(self.dialog["lines"]) - 1
             self.advance_dialog()
@@ -644,6 +678,9 @@ class Game:
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
+        if self.land_open:                            # P3: clicks select tiles on the realtor's map
+            self.land_click(mx, my)
+            return
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
             self.walk_target = self.minimap.to_world(mx, my)
             self.stuck = 0.0
@@ -690,7 +727,7 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
         if (self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None
-                or self.intro is not None or self.dialog is not None):
+                or self.intro is not None or self.dialog is not None or self.land_open):
             move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
@@ -715,7 +752,8 @@ class Game:
                 and self.bus_t is None and self.area_of(chief.pos) == self.area):
             self.start_dialog(chief)              # P3: the chief welcomes the player right after the opening
         npc = None if self.bus_t is not None else self.near_npc()
-        if self.shop_open or self.sleep is not None or self.intro is not None or self.dialog is not None:
+        if (self.shop_open or self.land_open or self.sleep is not None or self.intro is not None
+                or self.dialog is not None):
             self.hint = ""
         elif self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
@@ -906,6 +944,8 @@ class Game:
             self.draw_inventory()
         if self.shop_open:
             self.draw_shop()
+        if self.land_open:
+            self.draw_land_map()
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
@@ -955,6 +995,41 @@ class Game:
                 h.rect(cx + math.sin(a) * d - size / 2, cy - math.cos(a) * d - size / 2, size, size, col)
         h.rect(cx - 4, cy - 4, 8, 8, (1, 0.9, 0.6, 1))
         h.text(clock_text(minute), cx, cy + r + 8, 20, center=True)
+
+    LAND_COLORS = {"wild_grass": (0.45, 0.68, 0.35), "wild_rock": (0.55, 0.55, 0.55), "wild_tree": (0.18, 0.42, 0.2),
+                   "cleared": (0.72, 0.62, 0.42), "tilled": (0.5, 0.36, 0.22), "planted": (0.4, 0.6, 0.25),
+                   "ripe": (0.9, 0.78, 0.3)}
+
+    def draw_land_map(self):
+        """P3: the realtor's map. Owned tiles are bright with a gold rim, tiles for sale are dimmed by kind."""
+        h, f = self.hud, self.farm
+        x0, y0, c = self.land_rect()
+        w, hh = f.cols * c, f.rows * c
+        h.rect(x0 - 24, y0 - 86, w + 48, hh + 150, self.PANEL)
+        h.frame(x0 - 24, y0 - 86, w + 48, hh + 150, 3, self.GOLD)
+        h.text("공인중개사 · 농장 땅 지도", x0 - 4, y0 - 74, 22, self.GOLD)
+        h.text("칸을 눌러 고르고 Enter로 사요 (위가 북쪽)", x0 - 4, y0 - 42, 15, (1, 1, 1, 0.7))
+        h.rect(x0, y0, w, hh, (0.12, 0.1, 0.08, 1))           # yard, lake, road: no tiles
+        for (i, j), t in f.grid.items():
+            col = self.LAND_COLORS.get(t.state, (0.5, 0.5, 0.5))
+            k = 1.0 if t.owned else 0.45
+            x, y = x0 + i * c, y0 + j * c
+            h.rect(x + 1, y + 1, c - 2, c - 2, (col[0] * k, col[1] * k, col[2] * k, 1))
+            if t.owned:
+                h.frame(x, y, c, c, 1, (1, 0.85, 0.3, 0.9))
+            if (i, j) in self.land_sel:
+                h.rect(x + 3, y + 3, c - 6, c - 6, (1, 0.9, 0.2, 0.85))
+        p = self.player.pos                                     # where the player stands (on the farm)
+        if self.area == "farm":
+            px, pz = (p[0] - f.ox) / f.size * c, (p[2] - f.oz) / f.size * c
+            h.rect(x0 + px - 3, y0 + pz - 3, 6, 6, (1, 0.2, 0.2, 1))
+        price = self.shops.get("realtor", {}).get("landPrice", 0)
+        n = len(self.land_sel)
+        owned = sum(t.owned for t in f.tiles)
+        h.text(f"내 땅 {owned}칸   고른 칸 {n}칸 x {price:,}원 = {n * price:,}원   (가진 돈 {self.economy.money:,}원)",
+               x0 - 4, y0 + hh + 14, 17)
+        h.text("밝은 칸 = 내 땅, 흐린 칸 = 살 수 있는 땅(풀숲·돌밭·나무)   Enter: 사기   E / Esc: 닫기",
+               x0 - 4, y0 + hh + 40, 14, (1, 1, 1, 0.6))
 
     def draw_name_tags(self, view, proj):
         """P3: names above the NPCs near the player."""
@@ -1125,6 +1200,8 @@ def main():
                     game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
                 elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
                     game.select_tool(e.key - pygame.K_1)      # P3: hotbar
+                elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and game.land_open:   # P3: buy the tiles
+                    game.land_buy()
                 elif e.key == pygame.K_SPACE and game.dialog is not None:   # P3: next line
                     game.advance_dialog()
                 elif e.key == pygame.K_i:                     # P3: inventory window

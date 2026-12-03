@@ -1,8 +1,11 @@
 {
-  "start": { "seed": 20, "rice": 0 },
+  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것.",
+  "start": { "seed": 20, "rice": 0, "sickle": 1, "pickaxe": 1, "hoe": 1 },
   "items": {
     "rice": { "name": "벼", "unit": "개", "sell": 500 },
-    "seed": { "name": "볍씨", "unit": "개", "buy": 2000 }
-  },
-  "shop": { "seedPack": 10 }
+    "seed": { "name": "볍씨", "unit": "개", "buy": 2000 },
+    "sickle": { "name": "낫", "unit": "자루", "buy": 0, "tool": true },
+    "pickaxe": { "name": "곡괭이", "unit": "자루", "buy": 0, "tool": true },
+    "hoe": { "name": "괭이", "unit": "자루", "buy": 0, "tool": true }
+  }
 }

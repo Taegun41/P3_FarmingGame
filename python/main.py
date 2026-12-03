@@ -34,6 +34,7 @@ from sound import Sound
 from logic.farm import TOOLS, Farm
 from logic.economy import Economy
 from logic.inventory import Inventory
+from logic import shop as shoplib
 from logic.daycycle import timelapse_hour
 from logic.turn import MONTH_DAYS, Calendar
 from rendering.culling import cull
@@ -164,6 +165,8 @@ class Game:
             crops = json.load(f)                 # P3: rice numbers (from Project 2 config.js)
         with open(os.path.join(os.path.dirname(crops_path), "items.json"), encoding="utf-8") as f:
             self.items = json.load(f)            # P3: item names, prices, starting inventory
+        with open(os.path.join(os.path.dirname(crops_path), "shops.json"), encoding="utf-8") as f:
+            self.shops = json.load(f)            # P3: what each village shop sells (logic/shop.py)
         self.inventory = Inventory(self.items["start"])
         self.farm = Farm(fc, crops, self.inventory) if fc else None
         self.farm_view = None
@@ -518,23 +521,26 @@ class Game:
 
     # -- merchant and inventory windows (P3) -----------------------------------------------
     # Buying and selling rules live in logic/economy.py; this part is keys and messages only.
+    def current_shop(self):
+        sid = self.shop_npc.shop if self.shop_npc else None
+        return self.shops.get(sid) if sid else None
+
     def shop_key(self, k):
-        """Number key in the merchant window: 1 sell all rice, 2 buy a pack of seed."""
-        it, inv, eco = self.items["items"], self.inventory, self.economy
-        if k == 0:
-            n, gain = eco.sell_all(inv, it, "rice")
-            self.say(f"벼 {n}개를 팔아 {gain:,}원을 받았어요" if n else "팔 벼가 없어요")
-        elif k == 1:
-            pack = self.items["shop"]["seedPack"]
-            ok, cost = eco.buy(inv, it, "seed", pack)
-            self.say(f"볍씨 {pack}개를 {cost:,}원에 샀어요" if ok else f"돈이 모자라요 ({cost:,}원 필요)")
-        elif k in (2, 3):                             # repay 100,000 won, or as much as possible
-            pay = eco.repay(100_000 if k == 2 else None)
-            self.say(f"빚 {pay:,}원을 갚았어요 (남은 빚 {eco.debt:,}원)" if pay else
-                     ("갚을 빚이 없어요" if eco.debt == 0 else "갚을 돈이 없어요"))
-        else:
+        """Number key in a shop window: choose entry k (rules in logic/shop.py and logic/economy.py)."""
+        shop = self.current_shop()
+        if shop is None:
             return
+        msg, then = shoplib.choose(shop, k, self.items["items"], self.inventory, self.economy)
+        if then == "land":
+            self.open_land_map()
+            return
+        if msg is None:
+            return
+        self.say(msg)
         self.sound.play("select")
+
+    def open_land_map(self):
+        self.say("땅 지도는 곧 열려요 (준비 중)")
 
     def close_panel(self):
         """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
@@ -968,25 +974,20 @@ class Game:
 
     def draw_shop(self):
         h = self.hud
-        it, inv, money = self.items["items"], self.inventory, self.economy.money
-        rice, sell = inv.count("rice"), it["rice"]["sell"]
-        pack = self.items["shop"]["seedPack"]
-        cost = pack * it["seed"]["buy"]
-        w, hh = 560, 300
+        shop = self.current_shop()
+        if shop is None:
+            return
+        rows = shoplib.lines(shop, self.items["items"], self.inventory, self.economy)
+        money = self.economy.money
+        w, hh = 600, 120 + 40 * len(rows)
         x, y = (W - w) / 2, (H - hh) / 2 - 30
         h.rect(x, y, w, hh, self.PANEL)
         h.frame(x, y, w, hh, 3, self.GOLD)
-        h.text(self.shop_npc.name if self.shop_npc else "상점", x + 24, y + 16, 24, self.GOLD)
+        h.text(shop.get("title", "가게"), x + 24, y + 16, 24, self.GOLD)
         h.text(f"가진 돈 {money:,}원", x + w - 24 - h.text_size(f"가진 돈 {money:,}원", 18)[0], y + 20, 18)
-        h.text(f"1   벼 전부 팔기    {rice}개 × {sell:,}원 = {rice * sell:,}원",
-               x + 24, y + 72, 20, (1, 1, 1, 1) if rice else self.DIM)
-        h.text(f"2   볍씨 {pack}개 사기    {cost:,}원   (가진 볍씨 {inv.count('seed')}개)",
-               x + 24, y + 112, 20, (1, 1, 1, 1) if money >= cost else self.DIM)
-        debt = self.economy.debt
-        h.text(f"3   빚 100,000원 갚기    (남은 빚 {debt:,}원)", x + 24, y + 152, 20,
-               (1, 1, 1, 1) if debt and money else self.DIM)
-        h.text(f"4   가진 돈으로 빚 최대한 갚기", x + 24, y + 192, 20, (1, 1, 1, 1) if debt and money else self.DIM)
-        h.text("E / Esc: 닫기", x + 24, y + hh - 40, 16, (1, 1, 1, 0.6))
+        for i, (text, ok) in enumerate(rows):
+            h.text(f"{i + 1}   {text}", x + 24, y + 70 + 40 * i, 20, (1, 1, 1, 1) if ok else self.DIM)
+        h.text("숫자: 고르기   E / Esc: 닫기", x + 24, y + hh - 36, 16, (1, 1, 1, 0.6))
 
 
 class Demo:
@@ -1089,11 +1090,10 @@ def main():
                     game.throw()
                 elif e.key == pygame.K_e:
                     game.interact()                   # P3: bus at a stop, otherwise wave
+                elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:
+                    game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
                 elif e.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                    if game.shop_open:
-                        game.shop_key(e.key - pygame.K_1)     # P3: merchant window choices
-                    else:
-                        game.select_tool(e.key - pygame.K_1)  # P3: hotbar
+                    game.select_tool(e.key - pygame.K_1)      # P3: hotbar
                 elif e.key == pygame.K_SPACE and game.dialog is not None:   # P3: next line
                     game.advance_dialog()
                 elif e.key == pygame.K_i:                     # P3: inventory window

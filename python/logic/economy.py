@@ -14,6 +14,7 @@ class Economy:
         self.rate = 0.0                # 월 이자율
         self.loan = None               # 고른 대출 정보 (loans.json 한 항목)
         self.paid_interest = 0         # 지금까지 붙은 이자 합계
+        self.borrowed = 0              # 지금까지 빌린 원금 합계 (추가 대출 조건)
 
     # -- 대출 -----------------------------------------------------------------
     def take_loan(self, loan):
@@ -21,6 +22,22 @@ class Economy:
         self.money += int(loan["amount"])
         self.debt += int(loan["amount"])
         self.rate = float(loan["rate"])
+        self.borrowed += int(loan["amount"])
+
+    EXTRA_RULE = 0.5               # 추가 대출: 남은 빚이 빌린 원금의 이 비율 이하일 때 (추후 조정)
+
+    def can_extra_loan(self):
+        return self.loan is not None and self.debt <= self.borrowed * self.EXTRA_RULE
+
+    def extra_loan(self):
+        """은행 추가 대출: 처음 대출과 같은 금액·이자율. 받은 돈(못 받으면 0)."""
+        if not self.can_extra_loan():
+            return 0
+        amt = int(self.loan["amount"])
+        self.money += amt
+        self.debt += amt
+        self.borrowed += amt
+        return amt
 
     def month_interest(self):
         """한 달 이자를 빚에 더한다. 붙은 이자를 돌려준다."""

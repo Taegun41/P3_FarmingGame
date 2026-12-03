@@ -1,0 +1,15 @@
+{
+  "_comment": "마을 가게: 가게 id -> 품목 목록. kind: buy(물건 n개 사기, once면 하나만 가질 수 있음), sell_all(전부 팔기), repay(빚 갚기, amount 없으면 최대한), loan(추가 대출), land(땅 지도 창), soon(준비 중 표시만). 가격은 items.json.",
+  "nh":      { "title": "농협", "entries": [ { "kind": "buy", "item": "seed", "n": 10 },
+                                             { "kind": "sell_all", "item": "rice" } ] },
+  "junk":    { "title": "고물상", "entries": [ { "kind": "buy", "item": "sickle", "n": 1, "once": true },
+                                               { "kind": "buy", "item": "pickaxe", "n": 1, "once": true },
+                                               { "kind": "buy", "item": "hoe", "n": 1, "once": true },
+                                               { "kind": "soon", "label": "비닐하우스 재료" } ] },
+  "mart":    { "title": "동네 슈퍼", "entries": [ { "kind": "soon", "label": "도시락" },
+                                                  { "kind": "soon", "label": "낚싯대" } ] },
+  "bank":    { "title": "은행", "entries": [ { "kind": "repay", "amount": 100000 },
+                                             { "kind": "repay" },
+                                             { "kind": "loan" } ] },
+  "realtor": { "title": "공인중개사", "entries": [ { "kind": "land" } ] }
+}

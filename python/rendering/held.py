@@ -106,7 +106,7 @@ class HeldItem:
 
     def _card_matrix(self, size):
         hand = (self._bone() @ np.array([*HAND, 1.0]))[:3]
-        return translate(*hand) @ rotate_y(self.cam.yaw) @ np.diag([size, size, size, 1.0]) @ translate(0, -0.2, 0)
+        return translate(*hand) @ rotate_y(self.cam.yaw) @ np.diag([size, size, size, 1.0])   # 판의 아래 끝 = 손
 
     def instance(self, key, spec):
         """지금 손에 든 물건의 Instance (없으면 None)."""

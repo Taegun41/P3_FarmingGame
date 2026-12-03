@@ -343,6 +343,15 @@ class Game:
                 best, best_d = n, dd
         return best
 
+    def remove_collider(self, col):
+        """Remove this exact collider. list.remove() compares with ==, and colliders hold numpy arrays:
+        comparing two circles raises "truth value of an array is ambiguous", so match by identity."""
+        cols = self.scene.colliders
+        for i, c in enumerate(cols):
+            if c is col:
+                del cols[i]
+                return
+
     def near_vehicle(self):
         v = self.vehicle
         if v is None or self.riding or self.area_of(v.pos) != self.area:
@@ -354,7 +363,7 @@ class Game:
         p, v = self.player, self.vehicle
         self.riding = on
         if on:
-            self.scene.colliders.remove(self.vehicle_col)
+            self.remove_collider(self.vehicle_col)
             p.inst.pos[0], p.inst.pos[2] = v.pos[0], v.pos[2]
             p.inst.heading = v.heading
             p.WALK, p.SPRINT = self.vehicle_cfg.get("speed", (9.0, 16.0))
@@ -716,7 +725,7 @@ class Game:
         for c in list(self.scare_insts):
             if c not in self.farm.scarecrows:
                 inst, col = self.scare_insts.pop(c)
-                self.scene.colliders.remove(col)
+                self.remove_collider(col)
         for c, kind in self.farm.scarecrows.items():
             if c in self.scare_insts:
                 continue

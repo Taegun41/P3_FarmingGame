@@ -7,7 +7,7 @@ Controls
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
   M              mute sound
-  P3: 1-4 / wheel tools, E use / bus / merchant, I inventory, Ctrl+wheel zoom
+  P3: 1-4 / wheel tools, E use / bus / talk, Space next line, I inventory, Ctrl+wheel zoom
   Esc            quit
 """
 import json
@@ -47,6 +47,7 @@ from rendering.sunlight import SunlightMeter
 from rendering.critters import Swarm
 from rendering.rain import Rain
 from rendering.intro import Intro
+from rendering.npcs import Npc
 from rendering.water import make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
@@ -114,17 +115,17 @@ class Game:
         self.dog.on_bark.append(lambda dg: snd.play("bark", dg.pos + (0, 0.5, 0)))
 
         self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst, self.ball.inst]
-        # P3: a merchant who buys rice and sells seed (farm.json "merchant"; for now next to the farm bus stop)
-        self.merchant = None
-        m = d.get("merchant")
-        if m:
-            self.merchant = scene.make(m)
-            self.merchant.name = m.get("name", "상인")
-            self.merchant_reach = m.get("reach", 2.2)
-            if self.merchant.animator and self.merchant.animator.has("idle"):
-                self.merchant.animator.play("idle")
-            scene.colliders.append(("circle", np.array([m["pos"][0], m["pos"][2]]), 0.45, 2.0))
-            self.everything.append(self.merchant)
+        # P3: village people (farm.json "npcs"): talk, or open a shop window after one line
+        self.npcs = [Npc(scene, c) for c in d.get("npcs", [])]
+        for n in self.npcs:
+            self.everything.append(n.inst)
+        self.npc_colliders = {}
+        for n in self.npcs:                      # a small circle, moved along when the chief moves
+            col = ("circle", np.array([n.pos[0], n.pos[2]]), 0.45, 2.0)
+            scene.colliders.append(col)
+            self.npc_colliders[n.id] = col
+        self.dialog = None                       # P3: {"npc", "lines", "i"} while a conversation is open
+        self.shop_npc = None                     # P3: whose shop window is open
         for inst in self.everything:
             self.renderer.upload(inst.model)
         self.pickable = scene.props + [self.dog.inst]
@@ -302,28 +303,56 @@ class Game:
             return False
         return math.hypot(self.player.pos[0] - stop[0], self.player.pos[2] - stop[1]) < self.BUS_RADIUS
 
-    def near_merchant(self):
-        m = self.merchant
-        if m is None or self.area_of(m.pos) != self.area:
-            return False
-        return math.hypot(self.player.pos[0] - m.pos[0], self.player.pos[2] - m.pos[2]) < self.merchant_reach
+    def near_npc(self):
+        """The closest NPC within reach in the current area, or None."""
+        best, best_d = None, math.inf
+        for n in self.npcs:
+            if self.area_of(n.pos) != self.area or not n.near(self.player.pos):
+                continue
+            dd = math.hypot(self.player.pos[0] - n.pos[0], self.player.pos[2] - n.pos[2])
+            if dd < best_d:
+                best, best_d = n, dd
+        return best
+
+    def start_dialog(self, npc):
+        self.player.inst.heading = heading_of(npc.pos - self.player.pos)   # face each other
+        npc.face(self.player.pos)
+        self.walk_target = None
+        self.dialog = {"npc": npc, "lines": npc.next_lines(), "i": 0, "intro": npc.talks == 1 and bool(npc.intro)}
+        self.sound.play("select")
+
+    def advance_dialog(self):
+        dg = self.dialog
+        dg["i"] += 1
+        if dg["i"] < len(dg["lines"]):
+            return
+        self.dialog = None
+        npc = dg["npc"]
+        npc.inst.heading = npc.home_heading
+        if dg["intro"]:                          # the chief goes to the village hall after his welcome
+            npc.move_after_intro()
+            col = self.npc_colliders.get(npc.id)
+            if col is not None:
+                col[1][:] = (npc.pos[0], npc.pos[2])
+        if npc.role == "shop":                   # shopkeepers open their window after a line
+            self.shop_npc = npc
+            self.shop_open = True
 
     def interact(self):
         """E key: bus at a stop > merchant > work on the farm tile in front > wave like the starter did."""
         if self.bus_t is not None or self.sleep is not None or self.intro is not None:
             return
-        if self.shop_open:                       # E again closes the merchant window
+        if self.dialog is not None:              # E: next line
+            self.advance_dialog()
+            return
+        if self.shop_open:                       # E again closes the shop window
             self.shop_open = False
             return
+        npc = self.near_npc()
         if self.near_stop():
             self.bus_t, self.bus_moved = 0.0, False
-        elif self.near_merchant():
-            m = self.merchant
-            self.player.inst.heading = heading_of(m.pos - self.player.pos)   # face each other
-            m.heading = heading_of(self.player.pos - m.pos)
-            self.walk_target = None
-            self.shop_open = True
-            self.sound.play("select")
+        elif npc is not None:
+            self.start_dialog(npc)
         elif self.near_house():
             self.start_sleep()
         elif self.target_tile is not None:
@@ -351,7 +380,8 @@ class Game:
 
     def occluders(self):
         """What can shade a tile: everything except the rice itself, the ground and the moving actors."""
-        skip = {id(i) for i in (self.scene.ground, self.player.inst, self.dog.inst, self.ball.inst, self.merchant)}
+        skip = {id(i) for i in (self.scene.ground, self.player.inst, self.dog.inst, self.ball.inst)}
+        skip |= {id(n.inst) for n in self.npcs}
         skip |= {id(i) for i in self.farm_view.crop_inst.values()}
         return [i for i in self.everything + self.farm_view.instances() if id(i) not in skip]
 
@@ -508,6 +538,10 @@ class Game:
 
     def close_panel(self):
         """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
+        if self.dialog is not None:               # skip to the end of the conversation
+            self.dialog["i"] = len(self.dialog["lines"]) - 1
+            self.advance_dialog()
+            return True
         if self.shop_open or self.inv_open:
             self.shop_open = self.inv_open = False
             return True
@@ -647,7 +681,7 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
         if (self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None
-                or self.intro is not None):
+                or self.intro is not None or self.dialog is not None):
             move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
@@ -663,14 +697,19 @@ class Game:
         self.target_tile = None
         if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
             self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
-        if self.merchant is not None and self.merchant.animator:
-            self.merchant.animator.update(dt)
-        if self.shop_open or self.sleep is not None or self.intro is not None:
+        for n in self.npcs:
+            n.update(dt)
+        chief = next((n for n in self.npcs if n.intro and n.talks == 0), None)
+        if (chief is not None and self.intro is None and self.dialog is None and self.sleep is None
+                and self.bus_t is None and self.area_of(chief.pos) == self.area):
+            self.start_dialog(chief)              # P3: the chief welcomes the player right after the opening
+        npc = None if self.bus_t is not None else self.near_npc()
+        if self.shop_open or self.sleep is not None or self.intro is not None or self.dialog is not None:
             self.hint = ""
         elif self.bus_t is None and self.near_stop():
             self.hint = "E: 버스 타기"
-        elif self.bus_t is None and self.near_merchant():
-            self.hint = f"E: {self.merchant.name}과 거래"
+        elif npc is not None:
+            self.hint = f"E: {npc.name}에게 말 걸기"
         elif self.bus_t is None and self.near_house():
             self.hint = "E: 잠자기 (한 달 지나기)"
         elif self.target_tile is not None:
@@ -845,6 +884,9 @@ class Game:
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
             h.text(self.hint, W / 2, y0 - 43, 20, center=True)
+        self.draw_name_tags(view, proj)
+        if self.dialog is not None:
+            self.draw_dialog()
         if self.inv_open:
             self.draw_inventory()
         if self.shop_open:
@@ -877,6 +919,34 @@ class Game:
             if s["phase"] == "work":
                 h.text("잠드는 중...", W / 2, H / 2, 26, (1, 1, 1, 0.9), center=True, middle=True)
 
+    def draw_name_tags(self, view, proj):
+        """P3: names above the NPCs near the player."""
+        h, p = self.hud, self.player.pos
+        for n in self.npcs:
+            if self.area_of(n.pos) != self.area or math.hypot(p[0] - n.pos[0], p[2] - n.pos[2]) > 16:
+                continue
+            s = self.world_to_screen((n.pos[0], 2.7, n.pos[2]), view, proj)
+            if s is None or not (0 <= s[0] <= W and 0 <= s[1] <= H):
+                continue
+            w, th = h.text_size(n.name, 16)
+            h.rect(s[0] - w / 2 - 6, s[1] - th - 4, w + 12, th + 6, (0, 0, 0, 0.5))
+            h.text(n.name, s[0], s[1] - th - 2, 16, (1, 0.95, 0.75, 1), center=True)
+
+    def draw_dialog(self):
+        """P3: conversation box at the bottom: name tag, the current line, how to go on."""
+        h, dg = self.hud, self.dialog
+        x, y, w, hh = 140, H - 200, W - 280, 150
+        h.rect(x, y, w, hh, self.PANEL)
+        h.frame(x, y, w, hh, 3, self.GOLD)
+        name = dg["npc"].name
+        nw, _ = h.text_size(name, 20)
+        h.rect(x + 20, y - 18, nw + 24, 34, (0.35, 0.22, 0.1, 0.95))
+        h.text(name, x + 32, y - 13, 20, (1, 0.95, 0.75, 1))
+        line = dg["lines"][dg["i"]]
+        h.text(line, x + 28, y + 44, 21)
+        more = "다음" if dg["i"] + 1 < len(dg["lines"]) else "닫기"
+        h.text(f"E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 250, y + hh - 34, 16, (1, 1, 1, 0.6))
+
     def draw_inventory(self):
         h = self.hud
         keys = list(self.items["items"])
@@ -906,7 +976,7 @@ class Game:
         x, y = (W - w) / 2, (H - hh) / 2 - 30
         h.rect(x, y, w, hh, self.PANEL)
         h.frame(x, y, w, hh, 3, self.GOLD)
-        h.text(self.merchant.name if self.merchant else "상점", x + 24, y + 16, 24, self.GOLD)
+        h.text(self.shop_npc.name if self.shop_npc else "상점", x + 24, y + 16, 24, self.GOLD)
         h.text(f"가진 돈 {money:,}원", x + w - 24 - h.text_size(f"가진 돈 {money:,}원", 18)[0], y + 20, 18)
         h.text(f"1   벼 전부 팔기    {rice}개 × {sell:,}원 = {rice * sell:,}원",
                x + 24, y + 72, 20, (1, 1, 1, 1) if rice else self.DIM)
@@ -1024,6 +1094,8 @@ def main():
                         game.shop_key(e.key - pygame.K_1)     # P3: merchant window choices
                     else:
                         game.select_tool(e.key - pygame.K_1)  # P3: hotbar
+                elif e.key == pygame.K_SPACE and game.dialog is not None:   # P3: next line
+                    game.advance_dialog()
                 elif e.key == pygame.K_i:                     # P3: inventory window
                     game.inv_open = not game.inv_open
                 elif e.key == pygame.K_F2:                    # P3 debug overlay

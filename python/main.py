@@ -49,6 +49,7 @@ from rendering.critters import Swarm
 from rendering.rain import Rain
 from rendering.intro import Intro
 from rendering.npcs import Npc
+from rendering.held import HeldItem
 from rendering.water import make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
@@ -184,6 +185,7 @@ class Game:
         self.farm = Farm(fc, crops, self.inventory) if fc else None
         if self.farm:
             self.farm.items = self.items["items"]        # P3: scarecrow ranges
+        self.held = HeldItem(self.player.inst, self.renderer, UI_DIR, self.cam)   # P3: item in the right hand
         self.scare_kind = SCARECROWS[0]          # P3: which scarecrow grade the last hotbar slot holds
         self.scare_insts = {}                    # corner -> (Instance, collider)
         self.target_corner = None
@@ -925,6 +927,12 @@ class Game:
             visible = [i for i in visible if all(i is not g for g in gone)]
         if self.riding:                               # P3: the driver is inside the car
             visible = [i for i in visible if i is not self.player.inst]
+        elif not (self.intro is not None and self.intro.hide_actors) and self.sleep is None:
+            key = self.held_key()                     # P3: the tool / seed / scarecrow in the right hand
+            if self.inventory.count(key):
+                held = self.held.instance(key, self.items["items"].get(key, {}).get("held"))
+                if held is not None:
+                    visible.append(held)
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)

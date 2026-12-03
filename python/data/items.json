@@ -1,5 +1,5 @@
 {
-  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6). icon: assets/ui 아래 아이콘 그림(없으면 이름 글자로).",
+  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6). icon: assets/ui 아래 아이콘 그림(없으면 이름 글자로). held: 손에 들었을 때 모양(rendering/held.py). 도구·허수아비는 모델의 자루 방향(axis)·날 방향(blade)·쥐는 점(grip)·월드 길이, 볍씨는 아이콘 판(card).",
   "start": {
     "seed": 0,
     "rice": 0
@@ -14,27 +14,88 @@
       "name": "볍씨",
       "unit": "개",
       "buy": 2000,
-      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png"
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png",
+      "held": {
+        "card": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png",
+        "size": 0.45
+      }
     },
     "sickle": {
       "name": "낫",
       "unit": "자루",
       "buy": 0,
       "tool": true,
-      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png"
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png",
+      "held": {
+        "model": "tools/sickle.glb",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          -1
+        ],
+        "grip": [
+          0.4,
+          0.1,
+          0.0
+        ],
+        "length": 0.9
+      }
     },
     "pickaxe": {
       "name": "곡괭이",
       "unit": "자루",
       "buy": 0,
-      "tool": true
+      "tool": true,
+      "held": {
+        "model": "tools/pickaxe.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          1
+        ],
+        "grip": [
+          0.0,
+          -0.42,
+          0.0
+        ],
+        "length": 0.8
+      }
     },
     "hoe": {
       "name": "괭이",
       "unit": "자루",
       "buy": 0,
       "tool": true,
-      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png"
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png",
+      "held": {
+        "model": "tools/Hoe.glb",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "blade": [
+          0,
+          -1,
+          0
+        ],
+        "grip": [
+          -1.0,
+          0.09,
+          0.0
+        ],
+        "length": 1.1
+      }
     },
     "scarecrow_1": {
       "name": "허수아비(하급)",
@@ -44,6 +105,25 @@
         "model": "scarecrow/scarecrow_typeB.glb",
         "height": 2.2,
         "radius": 1
+      },
+      "held": {
+        "model": "scarecrow/scarecrow_typeB.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          1
+        ],
+        "grip": [
+          0,
+          0,
+          0
+        ],
+        "length": 0.7
       }
     },
     "scarecrow_2": {
@@ -54,6 +134,25 @@
         "model": "scarecrow/scarecrow_typeA.glb",
         "height": 2.6,
         "radius": 2
+      },
+      "held": {
+        "model": "scarecrow/scarecrow_typeA.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          1
+        ],
+        "grip": [
+          0,
+          0,
+          0
+        ],
+        "length": 0.7
       }
     },
     "scarecrow_3": {
@@ -64,6 +163,25 @@
         "model": "scarecrow/scarecrow_typeC.glb",
         "height": 3.0,
         "radius": 3
+      },
+      "held": {
+        "model": "scarecrow/scarecrow_typeC.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          1
+        ],
+        "grip": [
+          0,
+          -0.33,
+          0
+        ],
+        "length": 0.7
       }
     }
   }

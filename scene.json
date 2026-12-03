@@ -2784,7 +2784,7 @@
     0.0,
     -8
    ],
-   "rotY": 90
+   "rotY": -90
   },
   {
    "model": "city-kit-commercial/building-b.glb",
@@ -2793,7 +2793,7 @@
     0.0,
     -8
    ],
-   "rotY": -90
+   "rotY": 90
   },
   {
    "model": "city-kit-roads/tile-low.glb",
@@ -2820,7 +2820,7 @@
     0.0,
     0
    ],
-   "rotY": 90
+   "rotY": -90
   },
   {
    "model": "city-kit-commercial/building-d.glb",
@@ -2829,7 +2829,7 @@
     0.0,
     0
    ],
-   "rotY": -90
+   "rotY": 90
   },
   {
    "model": "city-kit-roads/tile-low.glb",
@@ -2856,7 +2856,7 @@
     0.0,
     8
    ],
-   "rotY": 90
+   "rotY": -90
   },
   {
    "model": "city-kit-commercial/building-g.glb",
@@ -2865,7 +2865,7 @@
     0.0,
     8
    ],
-   "rotY": -90
+   "rotY": 90
   },
   {
    "model": "city-kit-roads/tile-low.glb",

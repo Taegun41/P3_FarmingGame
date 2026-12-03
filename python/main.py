@@ -362,6 +362,9 @@ class Game:
             return False
         return math.hypot(self.player.pos[0] - v.pos[0], self.player.pos[2] - v.pos[2]) < 2.6
 
+    # P3: the sedan is about 2.1 m wide and 3.6 m long (car-kit x 1.4): three 1 m circles along it
+    CAR_BODY = [(-0.8, 1.0), (0.0, 1.0), (0.8, 1.0)]
+
     def ride(self, on):
         """P3: get in or out of the car. Driving = faster walking, the car follows the player (who is hidden)."""
         p, v = self.player, self.vehicle
@@ -371,11 +374,14 @@ class Game:
             p.inst.pos[0], p.inst.pos[2] = v.pos[0], v.pos[2]
             p.inst.heading = v.heading
             p.WALK, p.SPRINT = self.vehicle_cfg.get("speed", (10.0, 18.0))
+            p.body = self.CAR_BODY                  # collide as the car, not as a person
             self.say(f"{self.vehicle_cfg.get('name', '탈것')}에 탔어요 (T: 마을/농장 오가기, Shift: 더 빠르게, E: 내리기)")
         else:
             del p.WALK, p.SPRINT                    # back to the class values (walking)
+            p.body = None
             p.inst.pos[0] += math.cos(p.inst.heading) * 2.2   # step out on the driver's side
             p.inst.pos[2] -= math.sin(p.inst.heading) * 2.2
+            p.push()                                # not inside a wall or a tree
             self.vehicle_col[1][:] = (v.pos[0], v.pos[2])
             self.scene.colliders.append(self.vehicle_col)
             self.say("내렸어요")

@@ -47,6 +47,7 @@ class Player:
     WALK, SPRINT = 2.2, 5.0          # m/s
     TURN = 10.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
+    body = None                      # P3: while driving, [(forward offset m, radius m), ...] circles of the car
     THROW_SPEED = (5.5, 3.5)         # m/s forward, up
 
     def __init__(self, inst, colliders=()):
@@ -86,6 +87,20 @@ class Player:
         for f in self.on_throw:
             f(self)
 
+    def push(self):
+        """Out of the colliders: one circle when walking, the car's circles (front, middle, back) when driving.
+        Each circle is pushed out on its own and the player (= the car's centre) moves by the same amount."""
+        if not self.body:
+            push_out(self.inst.pos, self.RADIUS, self.colliders)
+            return
+        h = self.inst.heading
+        fwd = np.array([math.sin(h), 0.0, math.cos(h)])
+        for _ in range(2):                     # twice: fixing one circle can push another into a wall
+            for off, r in self.body:
+                c = self.inst.pos + fwd * off
+                moved = push_out(c.copy(), r, self.colliders) - c
+                self.inst.pos += moved
+
     def update(self, dt, move, sprint):
         """move: desired direction on the ground (unit or zero vector)."""
         speed = 0.0
@@ -93,13 +108,13 @@ class Player:
             speed = self.SPRINT if sprint else self.WALK
             before = self.inst.pos.copy()
             self.inst.pos += move * speed * dt
-            push_out(self.inst.pos, self.RADIUS, self.colliders)
+            self.inst.heading = turn_toward(self.inst.heading, heading_of(move), self.TURN, dt)
+            self.push()
             self._stride += float(np.linalg.norm((self.inst.pos - before)[[0, 2]]))
             if self._stride > (1.25 if sprint else 0.75):        # metres between footsteps
                 self._stride = 0.0
                 for f in self.on_step:
                     f(self)
-            self.inst.heading = turn_toward(self.inst.heading, heading_of(move), self.TURN, dt)
             self.look_at = None
         elif self.look_at is not None:
             self.inst.heading = turn_toward(self.inst.heading, heading_of(self.look_at - self.pos),

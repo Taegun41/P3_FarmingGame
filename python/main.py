@@ -128,7 +128,8 @@ class Game:
             scene.colliders.append(col)
             self.npc_colliders[n.id] = col
         self.dialog = None                       # P3: {"npc", "lines", "i"} while a conversation is open
-        # P3 (for testing): a scooter at the farm bus stop. E to get on/off, much faster than walking
+        # P3: a car at the farm bus stop. E to get in/out, much faster than walking, and T drives to the
+        # other area (village <-> farm) from anywhere; the car goes along
         self.vehicle = None
         self.riding = False
         vc = d.get("vehicle")
@@ -136,7 +137,7 @@ class Game:
             self.vehicle = scene.make(vc)
             self.vehicle_cfg = vc
             self.everything.append(self.vehicle)
-            self.vehicle_col = ("circle", np.array([vc["pos"][0], vc["pos"][2]]), 0.9, 1.5)
+            self.vehicle_col = ("circle", np.array([vc["pos"][0], vc["pos"][2]]), 1.6, 1.8)
             scene.colliders.append(self.vehicle_col)
         self.shop_npc = None                     # P3: whose shop window is open
         for inst in self.everything:
@@ -359,24 +360,29 @@ class Game:
         return math.hypot(self.player.pos[0] - v.pos[0], self.player.pos[2] - v.pos[2]) < 2.6
 
     def ride(self, on):
-        """P3: get on or off the scooter. Riding = faster walking, the scooter follows the player."""
+        """P3: get in or out of the car. Driving = faster walking, the car follows the player (who is hidden)."""
         p, v = self.player, self.vehicle
         self.riding = on
         if on:
             self.remove_collider(self.vehicle_col)
             p.inst.pos[0], p.inst.pos[2] = v.pos[0], v.pos[2]
             p.inst.heading = v.heading
-            p.WALK, p.SPRINT = self.vehicle_cfg.get("speed", (9.0, 16.0))
-            p.inst.pos[1] = self.vehicle_cfg.get("seat", 0.5)
-            self.say(f"{self.vehicle_cfg.get('name', '탈것')}에 탔어요 (Shift: 더 빠르게, E: 내리기)")
+            p.WALK, p.SPRINT = self.vehicle_cfg.get("speed", (10.0, 18.0))
+            self.say(f"{self.vehicle_cfg.get('name', '탈것')}에 탔어요 (T: 마을/농장 오가기, Shift: 더 빠르게, E: 내리기)")
         else:
             del p.WALK, p.SPRINT                    # back to the class values (walking)
-            p.inst.pos[1] = 0.0
-            p.inst.pos[0] += math.cos(p.inst.heading) * 1.4   # step off to the side
-            p.inst.pos[2] -= math.sin(p.inst.heading) * 1.4
+            p.inst.pos[0] += math.cos(p.inst.heading) * 2.2   # step out on the driver's side
+            p.inst.pos[2] -= math.sin(p.inst.heading) * 2.2
             self.vehicle_col[1][:] = (v.pos[0], v.pos[2])
             self.scene.colliders.append(self.vehicle_col)
             self.say("내렸어요")
+        self.sound.play("select")
+
+    def drive_travel(self):
+        """P3: T while driving: go to the other area with the same fog fade as the bus, car included."""
+        if not self.riding or self.bus_t is not None or not self.areas or self.area not in self.bus_stops:
+            return
+        self.bus_t, self.bus_moved = 0.0, False
         self.sound.play("select")
 
     def start_dialog(self, npc):
@@ -743,10 +749,12 @@ class Game:
     def teleport_to(self, area):
         """Move the player, the dog and the ball next to the bus stop of another area."""
         sx, sz = self.bus_stops[area]
-        if self.farm:
-            self.farm.spend(self.BUS_MINUTES)        # P3: the bus ride takes an hour
+        if self.farm:                                # P3: the bus ride takes an hour, the car less
+            self.farm.spend(self.vehicle_cfg.get("travelMinutes", 30) if self.riding else self.BUS_MINUTES)
         ax, az = (self.areas.get(area) or {}).get("arrive", (sx, sz + 2.0))   # P3: arrive off the exit zone
-        self.player.pos[:] = (ax, self.vehicle_cfg.get("seat", 0.5) if self.riding else 0.0, az)   # P3: still riding
+        self.player.pos[:] = (ax, 0.0, az)
+        if self.riding:                              # P3: the car arrives with the player
+            self.vehicle.pos[0], self.vehicle.pos[2] = ax, az
         self.walk_target, self.selected = None, None
         dog = self.dog
         dog.inst.pos[:] = (ax + 1.2, 0.0, az + 0.5)
@@ -868,7 +876,8 @@ class Game:
                 or self.dialog is not None):
             self.hint = ""
         elif self.riding:
-            self.hint = "E: 내리기   (Shift: 더 빠르게)"
+            other = {"farm": "마을", "village": "농장"}.get(self.area, "")
+            self.hint = f"E: 내리기   T: {other}로 가기   (Shift: 더 빠르게)"
         elif self.bus_t is None and self.near_vehicle():
             self.hint = f"E: {self.vehicle_cfg.get('name', '탈것')} 타기"
         elif self.bus_t is None and self.near_stop():
@@ -914,6 +923,8 @@ class Game:
         if self.intro is not None and self.intro.hide_actors:   # P3: the player arrives with the bus
             gone = (self.player.inst, self.dog.inst, self.ball.inst)
             visible = [i for i in visible if all(i is not g for g in gone)]
+        if self.riding:                               # P3: the driver is inside the car
+            visible = [i for i in visible if i is not self.player.inst]
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)
@@ -1383,6 +1394,8 @@ def main():
                     game.show_boxes = not game.show_boxes
                 elif e.key == pygame.K_f:
                     game.throw()
+                elif e.key == pygame.K_t:
+                    game.drive_travel()                       # P3: drive to the village / farm
                 elif e.key == pygame.K_e:
                     game.interact()                   # P3: bus at a stop, otherwise wave
                 elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:

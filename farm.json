@@ -8,7 +8,7 @@
                  "forest": { "inner": 5, "outer": 9, "spacing": 3.3, "chunks": 8,
                              "wall": { "height": [7, 10], "color": "#2c4a2a" },
                              "keepOut": [[436, 8, 470, 22], [352, 18, 384, 48]] },
-                 "exit": [440, 10, 446, 20], "arrive": [434, 15] }
+                 "arrive": [434, 15] }
   },
   "busStops": { "village": [62, 20], "farm": [442, 15] },
   "farm": {
@@ -25,8 +25,8 @@
   "player": { "model": "mini-characters/character-male-a.glb", "pos": [434, 0, 15], "rotY": -90 },
   "dog": { "model": "cube-pets/animal-dog.glb", "pos": [435.5, 0, 17], "home": [435.5, 0, 17], "wanderRadius": 3 },
   "house": { "door": [400, -25.5], "reach": 2.5 },
-  "vehicle": { "model": "car-kit/kart-oobi.glb", "pos": [430.5, 0, 18.5], "rotY": -90, "name": "스쿠터",
-               "speed": [9.0, 16.0], "seat": 0.55 },
+  "vehicle": { "model": "car-kit/sedan.glb", "pos": [429.5, 0, 19.5], "rotY": -90, "name": "자동차",
+               "speed": [10.0, 18.0], "travelMinutes": 30 },
   "npcs": [
     { "id": "chief", "name": "이장님", "model": "mini-characters/character-male-e.glb", "pos": [437.5, 0, 12.5], "rotY": -125,
       "role": "talk",

@@ -4,6 +4,7 @@
 좌표는 픽셀, 원점은 창의 왼쪽 위. 반투명이라 깊이 테스트를 끄고 알파 블렌딩으로 맨 마지막에 그린다.
 """
 import ctypes
+import os
 
 import numpy as np
 import pygame
@@ -34,6 +35,19 @@ void main() { frag = texture(u_tex, v_uv) * u_color; }
 
 # 한글이 있는 시스템 글꼴 (Windows: 맑은 고딕)
 FONTS = "malgungothic,맑은고딕,applegothic,nanumgothic,notosanscjkkr,notosanskr"
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts")
+FONT_PREFER = ("Galmuri11.ttf", "Galmuri9.ttf", "GalmuriMono11.ttf")   # P3: pixel font if it is in assets/fonts
+
+
+def font_file():
+    """assets/fonts에 글꼴 파일(.ttf/.otf)이 있으면 그 경로(Galmuri 우선), 없으면 None(시스템 맑은 고딕)."""
+    if os.environ.get("CG_FONT") == "system" or not os.path.isdir(FONT_DIR):
+        return None
+    files = [f for f in os.listdir(FONT_DIR) if f.lower().endswith((".ttf", ".otf"))]
+    for name in FONT_PREFER:
+        if name in files:
+            return os.path.join(FONT_DIR, name)
+    return os.path.join(FONT_DIR, sorted(files)[0]) if files else None
 
 
 class Hud:
@@ -68,7 +82,8 @@ class Hud:
 
     def font(self, size):
         if size not in self.fonts:
-            self.fonts[size] = pygame.font.SysFont(FONTS, size)
+            path = font_file()
+            self.fonts[size] = pygame.font.Font(path, size) if path else pygame.font.SysFont(FONTS, size)
         return self.fonts[size]
 
     def _text(self, s, size):

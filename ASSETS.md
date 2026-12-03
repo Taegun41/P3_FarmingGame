@@ -82,7 +82,9 @@
 |---|---|---|---|
 | `assets/models/quaternius-nature` | Stylized Nature MegaKit (무료 Standard 버전, 68개 모델: 나무, 덤불, 풀, 꽃, 돌, 버섯 등). glTF 형식만 넣음 | Quaternius, https://quaternius.com/packs/stylizednaturemegakit.html | CC0 1.0 |
 | `assets/models/quaternius-village` | Medieval Village MegaKit (무료 Standard 버전, 176개 조각: 벽, 모서리, 지붕, 박공, 문, 창, 소품). glTF 형식만 넣음. 마을 건물은 이 조각을 코드(`python/rendering/village.py`)로 조립 | Quaternius, https://quaternius.com/packs/medievalvillagemegakit.html | CC0 1.0 |
-| `assets/models/scarecrow` | 허수아비 3종 (typeB = 하급, typeA = 중급, typeC = 상급). GLB | 출처 확인 중 (사용자가 받음, 페이지 주소·제작자 추가 예정) | 확인 중 |
+| `assets/models/scarecrow/scarecrow_typeB.glb` | 허수아비 하급 | Poly Pizza, https://poly.pizza/m/7qFs_DjjuVp (제작자: 페이지 표기) | 페이지 표기 확인 (CC0 또는 CC-BY) |
+| `assets/models/scarecrow/scarecrow_typeA.glb` | 허수아비 중급 (모델 내부 이름 "100Avatars_112_BanHammerDude") | Poly Pizza, https://poly.pizza/m/8dfdidvGp3 (제작자: 페이지 표기) | 페이지 표기 확인 (CC0 또는 CC-BY) |
+| `assets/models/scarecrow/scarecrow_typeC.glb` | 허수아비 상급 | Poly Pizza, https://poly.pizza/m/is93VOAvsf (제작자: 페이지 표기) | 페이지 표기 확인 (CC0 또는 CC-BY) |
 | `assets/ui/elv-inventory` | Free Inventory for Farming RPG: 인벤토리 판넬, 칸, 선택 표시, 핫바 막대 (픽셀 아트 PNG) | ElvGames, https://elvgames.itch.io/free-inventory-for-rpg-or-farming-games ("Artwork created by ElvGames") | 개인·상업 사용과 수정 허용, 출처 표기 권장, 판매·자기 것이라 주장 금지 (License.txt) |
 
 - 같은 팩의 FBX, OBJ 등 다른 형식은 `_잡동사니/`에 보관하고 저장소에는 올리지 않음

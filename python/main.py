@@ -880,12 +880,16 @@ class Game:
             if k == self.tool:
                 h.frame(x - 3, y0 - 3, s + 6, s + 6, 3, (1.0, 0.85, 0.2, 1.0))
             h.text(str(k + 1), x + 6, y0 + 3, 14, (1, 1, 1, 0.75))
-            h.text(name, x + s / 2, y0 + s / 2 + 4, 18, center=True, middle=True)
             key = TOOLS[k][0]
-            if key in self.items["items"]:            # P3: seed left, bottom right of the slot
-                c = str(self.inventory.count(key))
+            have = self.inventory.count(key)          # P3: tools must be bought; dim when not owned
+            h.text(name, x + s / 2, y0 + s / 2 + 4, 18, (1, 1, 1, 1) if have else (1, 1, 1, 0.3),
+                   center=True, middle=True)
+            if key == "seed":                         # seed left, bottom right of the slot
+                c = str(have)
                 cw, _ = h.text_size(c, 14)
                 h.text(c, x + s - cw - 5, y0 + s - 19, 14, (1, 0.6, 0.5, 1) if c == "0" else (1, 1, 1, 0.9))
+            elif not have:
+                h.text("없음", x + s / 2, y0 + s - 16, 12, (1, 0.6, 0.5, 0.9), center=True)
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))

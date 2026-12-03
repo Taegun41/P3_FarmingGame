@@ -142,8 +142,10 @@ class Farm:
         if tile.state not in ACTIONS:
             return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
         need, _, cost, verb, hits = ACTIONS[tile.state]
-        if tool == need == "seed" and self.inventory is not None and self.inventory.count("seed") < 1:
-            return False, "볍씨가 없어요 (상인에게 사세요)"
+        if tool == need and self.inventory is not None and self.inventory.count(tool) < 1:
+            name = TOOL_NAME[tool]                     # P3: tools and seed must be bought in the village
+            where = "마을 농협" if tool == "seed" else "마을 고물상"
+            return False, f"{name}{josa(name)} 없어요 ({where}에서 사세요)"
         if tool != need:
             name = TOOL_NAME[need]
             return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"

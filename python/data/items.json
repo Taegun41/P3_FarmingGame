@@ -1,6 +1,6 @@
 {
   "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것.",
-  "start": { "seed": 20, "rice": 0, "sickle": 1, "pickaxe": 1, "hoe": 1 },
+  "start": { "seed": 0, "rice": 0 },
   "items": {
     "rice": { "name": "벼", "unit": "개", "sell": 500 },
     "seed": { "name": "볍씨", "unit": "개", "buy": 2000 },

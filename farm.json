@@ -54,7 +54,8 @@
       "role": "talk", "lines": ["슬슬 떠나야 하는데... 트랙터를 팔까...."] }
   ],
   "props": [
-    { "model": "city-kit-commercial/detail-awning.glb", "pos": [62, 0, 18], "rotY": 0 },
+    { "model": "busstop/busStop.glb", "pos": [62, 1.74, 22.6], "rotY": 180, "scale": 0.095 },
+    { "model": "busstop/stop_sign.glb", "pos": [59.6, 0, 21.2], "rotY": 90, "scale": 0.0104 },
     { "model": "car-kit/van.glb", "pos": [66, 0, 20], "rotY": 0 },
     { "model": "city-kit-suburban/building-type-o.glb", "pos": [400, 0, -30], "rotY": 0 },
     { "model": "quaternius-nature/CommonTree_1.gltf", "pos": [389, 0, -31], "rotY": 20 },
@@ -63,7 +64,8 @@
     { "model": "quaternius-nature/Rock_Medium_1.gltf", "pos": [408, 0, -6], "rotY": 30, "scale": 0.6 },
     { "model": "quaternius-nature/Flower_3_Group.gltf", "pos": [395, 0, -5], "rotY": 0 },
     { "model": "quaternius-nature/Grass_Common_Tall.gltf", "pos": [405, 0, -5], "rotY": 0 },
-    { "model": "city-kit-commercial/detail-awning.glb", "pos": [441, 0, 10.5], "rotY": 0 },
+    { "model": "busstop/busStop.glb", "pos": [441, 1.74, 10.0], "rotY": 0, "scale": 0.095 },
+    { "model": "busstop/stop_sign.glb", "pos": [443.6, 0, 11.3], "rotY": 90, "scale": 0.0104 },
     { "model": "car-kit/van.glb", "pos": [450, 0, 15], "rotY": 90 },
     { "model": "city-kit-roads/road-straight.glb", "pos": [420, -0.08, 15], "rotY": 0 },
     { "model": "city-kit-roads/road-straight.glb", "pos": [428, -0.08, 15], "rotY": 0 },

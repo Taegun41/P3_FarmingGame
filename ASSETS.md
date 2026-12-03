@@ -89,6 +89,8 @@
 | `assets/models/tools/sickle.glb` | 낫 (손에 들 때) | Poly Pizza, CreativeTrio https://poly.pizza/u/CreativeTrio | CC0 |
 | `assets/models/tools/Hoe.glb` | 괭이 (손에 들 때) | Poly Pizza, CreativeTrio https://poly.pizza/u/CreativeTrio | CC0 |
 | `assets/models/tools/pickaxe.glb` | 곡괭이 (손에 들 때) | Poly Pizza, Pichuliru https://poly.pizza/u/Pichuliru | CC0 |
+| `assets/models/busstop/busStop.glb` | 버스 정류장 (농장·마을 정류장, 둥근 지붕 + 벤치) | Poly Pizza, "Bus Stop" by Zsky (2021), https://poly.pizza/u/Zsky | CC-BY (Creative Commons Attribution): 작가 표기 필요 |
+| `assets/models/busstop/stop_sign.glb` | STOP 표지판 (정류장 옆) | Poly Pizza, "Stop sign" by Poly by Google (2017), https://poly.pizza/m/60GyU9CdZ9r | CC-BY (Creative Commons Attribution): 작가 표기 필요 |
 | `assets/ui/icons` | Pixel Fantasy RPG Icons - Farm Tools (32 px 픽셀 아이콘: 씨앗 봉투, 괭이, 물뿌리개, 낫, 낚싯대, 날씨·계절). 지금 쓰는 것: 낫(farm-tool3), 괭이(farm-tool1), 볍씨(farm-seeds1) | Caz Wolf, https://cazwolf.itch.io/caz-pixel-farmtools (EULA: 팩의 `EULA - READ ME.txt` 링크) | 게임에 포함·재배포 허용(사용자가 EULA 확인) |
 | `assets/fonts/Jua-Regular.ttf` | 주아(Jua) 한글 글꼴: HUD, 대화창, 인벤토리 글자 | Woowahan Brothers, Google Fonts https://fonts.google.com/specimen/Jua | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) |
 

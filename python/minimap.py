@@ -14,7 +14,7 @@ from OpenGL.GL import GL_LINES, GL_TRIANGLES
 
 from camera import look_at, ortho
 
-SIZE = 240        # pixels
+SIZE = 168        # pixels (70 % of the first 240 px; the map still shows RANGE m)
 MARGIN = 16       # pixels from the window corner
 RANGE = 24.0      # half width of the map square, m
 

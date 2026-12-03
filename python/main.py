@@ -1080,7 +1080,7 @@ class Game:
         x = 16
         if self.farm:                                 # P3: wooden panels (ElvGames 9-slice): clock | month, money, debt
             self.draw_clock(x, 16)
-            x += self.CLOCK_W + 8
+            x += self.CLOCK_W + 6
         self.draw_status(x, 16)
         n, s, gap = len(HOTBAR), 70, 6                # hotbar (ElvGames slots, 20 px x 3.5)
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
@@ -1146,11 +1146,16 @@ class Game:
             if s["phase"] == "work":
                 h.text("잠드는 중...", W / 2, H / 2, 26, (1, 1, 1, 0.9), center=True, middle=True)
 
-    # P3 status panels: ElvGames wooden frame (9-slice) with dark ink, like the hotbar and inventory
-    CLOCK_W, PANEL_H, STATUS_W = 196, 172, 280
+    # P3 status panels: ElvGames wooden frame (9-slice) with dark ink, like the hotbar and inventory.
+    # HUD_K scales both panels (positions, text, icons) together; 0.7 = 70 % of the first layout.
+    HUD_K = 0.7
     SEASONS = {3: (1, "봄"), 4: (1, "봄"), 5: (1, "봄"), 6: (2, "여름"), 7: (2, "여름"), 8: (2, "여름"),
                9: (3, "가을"), 10: (3, "가을"), 11: (3, "가을"), 12: (4, "겨울"), 1: (4, "겨울"), 2: (4, "겨울")}
     RED_INK = (0.66, 0.2, 0.16, 1)
+
+    @property
+    def CLOCK_W(self):
+        return round(196 * self.HUD_K)
 
     def pixel_disc(self, cx, cy, r, fill, rim):
         """A small pixel-art disc (sun, coin) made of 2 px squares."""
@@ -1160,45 +1165,56 @@ class Game:
                 if d <= r:
                     self.hud.rect(cx + ix - 1, cy + iy - 1, 2, 2, rim if d > r - 3 else fill)
 
+    def hud_panel(self, x, y, w, hh):
+        k = self.HUD_K
+        self.hud.nine(self.UI + "Inventory_background.png", x, y, w * k, hh * k, 6, max(1, round(3 * k)))
+
     def draw_clock(self, x, y):
         """P3: the day as the sun on a half circle from 6:00 (left) to 18:00 (right).
-        Work stops at 16:00 (red tick): the sun stops there until the player sleeps."""
-        h, ink = self.hud, self.INK
-        w, hh = self.CLOCK_W, self.PANEL_H
-        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 6, 3)
+        Work stops at 16:00 (red tick): the sun stops there until the player sleeps.
+        Numbers are in the 100 % layout and multiplied by HUD_K."""
+        h, ink, k = self.hud, self.INK, self.HUD_K
+        self.hud_panel(x, y, 196, 172)
         minute = self.farm.minute
-        cx, cy, R = x + w / 2, y + 104, 68
-        for k in range(49):                                  # the sun's path, dusk part (after 16:00) darker
-            a = math.pi * (1 - k / 48)
-            col = (0.78, 0.58, 0.36, 1) if 6 + k / 4 <= 16 else (0.55, 0.45, 0.55, 1)
-            h.rect(cx + R * math.cos(a) - 2, cy - R * math.sin(a) - 2, 4, 4, col)
+        cx, cy, R = x + 98 * k, y + 104 * k, 68 * k
+        dot, tick = max(2, round(4 * k)), max(4, round(8 * k))
+        for n in range(49):                                  # the sun's path, dusk part (after 16:00) darker
+            a = math.pi * (1 - n / 48)
+            col = (0.78, 0.58, 0.36, 1) if 6 + n / 4 <= 16 else (0.55, 0.45, 0.55, 1)
+            h.rect(cx + R * math.cos(a) - dot / 2, cy - R * math.sin(a) - dot / 2, dot, dot, col)
         for hr in (6, 9, 12, 15, 16, 18):                    # hour ticks, 16:00 = time to rest
             a = math.pi * (1 - (hr - 6) / 12)
-            h.rect(cx + R * math.cos(a) - 4, cy - R * math.sin(a) - 4, 8, 8, self.RED_INK if hr == 16 else ink)
+            h.rect(cx + R * math.cos(a) - tick / 2, cy - R * math.sin(a) - tick / 2, tick, tick,
+                   self.RED_INK if hr == 16 else ink)
         a = math.pi * (1 - (minute / 60 - 6) / 12)
         tired = self.farm.tired
-        self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), 11,
+        self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), round(11 * k),
                         (0.98, 0.55, 0.25, 1) if tired else (0.99, 0.82, 0.25, 1), (0.8, 0.4, 0.12, 1))
-        h.text(clock_text(minute), cx, cy + 12, 24, self.RED_INK if tired else ink, center=True, shadow=False)
-        h.text("6시", cx - R, cy + 16, 14, ink, center=True, shadow=False)
-        h.text("18시", cx + R, cy + 16, 14, ink, center=True, shadow=False)
+        h.text(clock_text(minute), cx, cy + 12 * k, round(24 * k), self.RED_INK if tired else ink,
+               center=True, shadow=False)
+        small = max(11, round(14 * k))
+        h.text("6시", cx - R, cy + 16 * k, small, ink, center=True, shadow=False)
+        h.text("18시", cx + R, cy + 16 * k, small, ink, center=True, shadow=False)
 
     def draw_status(self, x, y):
         """P3: month and season, where the player is, money and debt."""
-        h, ink, eco = self.hud, self.INK, self.economy
-        w, hh = self.STATUS_W, self.PANEL_H
-        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 6, 3)
+        h, ink, eco, k = self.hud, self.INK, self.economy, self.HUD_K
+        w = 280 * k
+        self.hud_panel(x, y, 280, 172)
         n, name = self.SEASONS.get(self.calendar.month, (1, "봄"))
-        h.draw_image(f"icons/MV Icons Farm Tools/Individual Icons/season{n}.png", x + 20, y + 20, 1.3)
-        h.text(f"{self.calendar.month}월 {name}", x + 72, y + 26, 26, ink, shadow=False)
+        h.draw_image(f"icons/MV Icons Farm Tools/Individual Icons/season{n}.png", x + 20 * k, y + 20 * k,
+                     max(1, round(1.3 * k)))
+        h.text(f"{self.calendar.month}월 {name}", x + 72 * k, y + 26 * k, round(26 * k), ink, shadow=False)
         place = {"farm": "농장", "village": "마을"}.get(self.area, "")
         if place:
-            pw, _ = h.text_size(place, 16)
-            h.text(place, x + w - 24 - pw, y + 34, 16, (0.35, 0.5, 0.25, 1), shadow=False)
-        self.pixel_disc(x + 34, y + 94, 11, (0.93, 0.72, 0.24, 1), (0.6, 0.38, 0.1, 1))   # coin
-        h.text(f"{eco.money:,}원", x + 54, y + 80, 26, ink, shadow=False)
-        h.text(f"빚 {eco.debt:,}원", x + 22, y + 116, 19, self.RED_INK, shadow=False)
-        h.text(f"월 이자 {eco.rate * 100:g}%", x + 22, y + 140, 15, self.RED_INK, shadow=False)
+            ps = max(11, round(16 * k))
+            pw, _ = h.text_size(place, ps)
+            h.text(place, x + w - 24 * k - pw, y + 34 * k, ps, (0.35, 0.5, 0.25, 1), shadow=False)
+        self.pixel_disc(x + 34 * k, y + 94 * k, round(11 * k), (0.93, 0.72, 0.24, 1), (0.6, 0.38, 0.1, 1))   # coin
+        h.text(f"{eco.money:,}원", x + 54 * k, y + 80 * k, round(26 * k), ink, shadow=False)
+        h.text(f"빚 {eco.debt:,}원", x + 22 * k, y + 116 * k, round(19 * k), self.RED_INK, shadow=False)
+        h.text(f"월 이자 {eco.rate * 100:g}%", x + 22 * k, y + 140 * k, max(11, round(15 * k)), self.RED_INK,
+               shadow=False)
 
     LAND_COLORS = {"wild_grass": (0.45, 0.68, 0.35), "wild_rock": (0.55, 0.55, 0.55), "wild_tree": (0.18, 0.42, 0.2),
                    "cleared": (0.72, 0.62, 0.42), "tilled": (0.5, 0.36, 0.22), "planted": (0.4, 0.6, 0.25),

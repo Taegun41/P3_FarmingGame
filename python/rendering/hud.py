@@ -35,6 +35,7 @@ void main() { frag = texture(u_tex, v_uv) * u_color; }
 
 # 한글이 있는 시스템 글꼴 (Windows: 맑은 고딕)
 FONTS = "malgungothic,맑은고딕,applegothic,nanumgothic,notosanscjkkr,notosanskr"
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "ui")
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts")
 FONT_PREFER = ("Galmuri11.ttf", "Galmuri9.ttf", "GalmuriMono11.ttf")   # P3: pixel font if it is in assets/fonts
 
@@ -67,15 +68,17 @@ class Hud:
         self.white = self._texture(np.full((1, 1, 4), 255, np.uint8))
         self.fonts = {}
         self.cache = {}          # (글자, 크기) -> (텍스처, 폭, 높이)
+        self.images = {}         # P3: assets/ui 그림 -> (텍스처, 폭, 높이)
 
-    def _texture(self, rgba):
+    def _texture(self, rgba, nearest=False):
         h, w = rgba.shape[:2]
         tex = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, tex)
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        f = GL_NEAREST if nearest else GL_LINEAR       # P3: pixel-art UI stays crisp when scaled up
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
         return tex
@@ -121,14 +124,42 @@ class Hud:
         glEnable(GL_CULL_FACE)
         glEnable(GL_DEPTH_TEST)
 
-    def _quad(self, x, y, w, h, tex, color):
+    def _quad(self, x, y, w, h, tex, color, uv=(0.0, 0.0, 1.0, 1.0)):
         x1, y1 = x + w, y + h
-        data = np.array([x, y, 0, 0, x1, y, 1, 0, x1, y1, 1, 1,
-                         x, y, 0, 0, x1, y1, 1, 1, x, y1, 0, 1], np.float32)
+        u0, v0, u1, v1 = uv
+        data = np.array([x, y, u0, v0, x1, y, u1, v0, x1, y1, u1, v1,
+                         x, y, u0, v0, x1, y1, u1, v1, x, y1, u0, v1], np.float32)
         glBufferSubData(GL_ARRAY_BUFFER, 0, data.nbytes, data)
         glBindTexture(GL_TEXTURE_2D, tex)
         self.prog.vec4("u_color", color)
         glDrawArrays(GL_TRIANGLES, 0, 6)
+
+    # -- images (P3): pixel-art UI from assets/ui, drawn at whole-number scales -----------------
+    def image(self, rel):
+        """assets/ui/<rel> -> (텍스처, 폭, 높이). 한 번만 읽는다."""
+        if rel not in self.images:
+            path = os.path.join(UI_DIR, rel)
+            surf = pygame.image.load(path).convert_alpha() if pygame.display.get_surface() else pygame.image.load(path)
+            w, h = surf.get_size()
+            rgba = np.frombuffer(pygame.image.tobytes(surf, "RGBA", False), np.uint8).reshape(h, w, 4)
+            self.images[rel] = (self._texture(rgba, nearest=True), w, h)
+        return self.images[rel]
+
+    def draw_image(self, rel, x, y, scale=3, color=(1, 1, 1, 1)):
+        tex, w, h = self.image(rel)
+        self._quad(x, y, w * scale, h * scale, tex, color)
+
+    def nine(self, rel, x, y, w, h, border, scale=3, color=(1, 1, 1, 1)):
+        """9-slice: 모서리(border px)는 그대로 scale배, 변과 가운데만 늘린다."""
+        tex, iw, ih = self.image(rel)
+        b = border * scale
+        xs, ys = (x, x + b, x + w - b, x + w), (y, y + b, y + h - b, y + h)
+        us = (0, border / iw, 1 - border / iw, 1)
+        vs = (0, border / ih, 1 - border / ih, 1)
+        for i in range(3):
+            for j in range(3):
+                self._quad(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j], tex, color,
+                           (us[i], vs[j], us[i + 1], vs[j + 1]))
 
     def rect(self, x, y, w, h, color=(0, 0, 0, 0.5)):
         self._quad(x, y, w, h, self.white, color)

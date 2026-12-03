@@ -728,6 +728,8 @@ class Game:
         if self.land_open:                            # P3: clicks select tiles on the realtor's map
             self.land_click(mx, my)
             return
+        if self.inv_open and self.inventory_click(mx, my):   # P3: clicks on the inventory grid
+            return
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
             self.walk_target = self.minimap.to_world(mx, my)
             self.stuck = 0.0
@@ -980,29 +982,29 @@ class Game:
             h.text(f"오늘 남은 시간 {left // 60}시간 {left % 60:02d}분" if left else "해가 졌어요 (집에서 E: 잠자기)",
                    28, 86, 18, (1, 1, 1, 1) if left else (1, 0.75, 0.5, 1))
             self.draw_clock()
-        n, s, gap = len(HOTBAR), 68, 8                # hotbar
+        n, s, gap = len(HOTBAR), 70, 6                # hotbar (ElvGames slots, 20 px x 3.5)
         x0, y0 = (W - (n * s + (n - 1) * gap)) / 2, H - s - 22
         for k, (_, name) in enumerate(HOTBAR):
             x = x0 + k * (s + gap)
-            h.rect(x, y0, s, s, (0.05, 0.08, 0.06, 0.6))
+            h.draw_image(self.UI + "Inventory_Slot.png", x - 1, y0 - 1, 3.5)   # P3: ElvGames slot (70 px)
             if k == self.tool:
-                h.frame(x - 3, y0 - 3, s + 6, s + 6, 3, (1.0, 0.85, 0.2, 1.0))
-            h.text(str(k + 1), x + 6, y0 + 3, 14, (1, 1, 1, 0.75))
+                h.draw_image(self.UI + "Inventory_select.png", x - 1, y0 - 1, 3.5)
+            h.text(str(k + 1), x + 7, y0 + 4, 14, self.INK, shadow=False)
             key = HOTBAR[k][0]
             if key == "scarecrow":                    # P3: grade in hand and how many of it
                 held = self.held_scarecrow() or self.scare_kind
                 key, name = held, "허수아비"
                 h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
-                       x + s - 30, y0 + 3, 13, (1, 0.9, 0.6, 1))
+                       x + s - 30, y0 + 4, 13, (0.6, 0.25, 0.1, 1), shadow=False)
             have = self.inventory.count(key)          # P3: tools must be bought; dim when not owned
-            h.text(name, x + s / 2, y0 + s / 2 + 4, 18, (1, 1, 1, 1) if have else (1, 1, 1, 0.3),
-                   center=True, middle=True)
+            h.text(name, x + s / 2, y0 + s / 2 + 4, 17 if len(name) < 4 else 15,
+                   self.INK if have else (0.3, 0.19, 0.14, 0.35), center=True, middle=True, shadow=False)
             if key == "seed" or key in SCARECROWS:    # seed / scarecrows left, bottom right of the slot
                 c = str(have)
                 cw, _ = h.text_size(c, 14)
-                h.text(c, x + s - cw - 5, y0 + s - 19, 14, (1, 0.6, 0.5, 1) if c == "0" else (1, 1, 1, 0.9))
+                h.text(c, x + s - cw - 7, y0 + s - 20, 14, (0.75, 0.2, 0.1, 1) if c == "0" else self.INK, shadow=False)
             elif not have:
-                h.text("없음", x + s / 2, y0 + s - 16, 12, (1, 0.6, 0.5, 0.9), center=True)
+                h.text("없음", x + s / 2, y0 + s - 18, 12, (0.75, 0.2, 0.1, 0.9), center=True, shadow=False)
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
@@ -1129,24 +1131,77 @@ class Game:
         more = "다음" if dg["i"] + 1 < len(dg["lines"]) else "닫기"
         h.text(f"E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 250, y + hh - 34, 16, (1, 1, 1, 0.6))
 
+    # P3: inventory window = an 8 x 4 grid of slots (ElvGames pixel-art UI), click a slot to hold it
+    INV_COLS, INV_ROWS, SLOT, SLOT_GAP = 8, 4, 60, 4
+    INK = (0.30, 0.19, 0.14, 1)                  # dark brown text on the cream UI
+    UI = "elv-inventory/"
+
+    def inventory_slots(self):
+        """Items the player has, in items.json order (one slot each), then empty slots."""
+        keys = [k for k in self.items["items"] if self.inventory.count(k) > 0]
+        return (keys + [None] * (self.INV_COLS * self.INV_ROWS))[:self.INV_COLS * self.INV_ROWS]
+
+    def inventory_rect(self):
+        c, r, s, g = self.INV_COLS, self.INV_ROWS, self.SLOT, self.SLOT_GAP
+        gw, gh = c * (s + g) - g, r * (s + g) - g
+        w, hh = gw + 60, gh + 150
+        return (W - w) / 2, (H - hh) / 2 - 20, w, hh
+
+    def held_key(self):
+        """The inventory key of what is in hand (hotbar)."""
+        key = HOTBAR[self.tool][0]
+        return (self.held_scarecrow() or self.scare_kind) if key == "scarecrow" else key
+
+    def inventory_click(self, mx, my):
+        x, y, w, hh = self.inventory_rect()
+        s, g = self.SLOT, self.SLOT_GAP
+        i, j = int((mx - x - 30) // (s + g)), int((my - y - 64) // (s + g))
+        if not (0 <= i < self.INV_COLS and 0 <= j < self.INV_ROWS):
+            return False
+        key = self.inventory_slots()[j * self.INV_COLS + i]
+        if key is None:
+            return True
+        hot = [k for k, _ in HOTBAR]
+        if key in SCARECROWS:
+            self.scare_kind, self.tool = key, hot.index("scarecrow")
+        elif key in hot:
+            self.tool = hot.index(key)
+        else:
+            self.say(f"{self.items['items'][key]['name']}: 손에 들 수 없는 물건이에요")
+            return True
+        self.say(f"{shoplib.eul(self.items['items'][key]['name'])} 손에 들었어요")
+        self.sound.play("select")
+        return True
+
     def draw_inventory(self):
         h = self.hud
-        keys = list(self.items["items"])
-        s, gap = 92, 10
-        w = len(keys) * s + (len(keys) - 1) * gap + 40
-        x, y = (W - w) / 2, 150
-        h.rect(x, y, w, s + 70, self.PANEL)
-        h.frame(x, y, w, s + 70, 2, self.GOLD)
-        h.text("인벤토리   I: 닫기", x + 20, y + 10, 18)
-        for k, key in enumerate(keys):
+        x, y, w, hh = self.inventory_rect()
+        s, g = self.SLOT, self.SLOT_GAP
+        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 5)
+        h.text("인벤토리", x + 30, y + 22, 22, self.INK, shadow=False)
+        h.text("I: 닫기", x + w - 100, y + 26, 16, self.INK, shadow=False)
+        held = self.held_key()
+        slots = self.inventory_slots()
+        for n, key in enumerate(slots):
+            i, j = n % self.INV_COLS, n // self.INV_COLS
+            sx, sy = x + 30 + i * (s + g), y + 64 + j * (s + g)
+            h.draw_image(self.UI + "Inventory_Slot.png", sx, sy, 3)
+            if key is None:
+                continue
             info = self.items["items"][key]
-            sx, sy = x + 20 + k * (s + gap), y + 48
-            n = self.inventory.count(key)
-            h.rect(sx, sy, s, s, (1, 1, 1, 0.08))
-            h.text(info["name"], sx + s / 2, sy + 30, 20, center=True, middle=True,
-                   color=(1, 1, 1, 1) if n else self.DIM)
-            h.text(f"{n}{info.get('unit', '')}", sx + s / 2, sy + 64, 18, center=True, middle=True,
-                   color=self.GOLD if n else self.DIM)
+            name = info["name"].replace("허수아비", "허수")
+            h.text(name, sx + s / 2, sy + s / 2 - 6, 13 if len(name) > 3 else 15, self.INK, center=True, middle=True,
+                   shadow=False)
+            cnt = str(self.inventory.count(key))
+            cw, _ = h.text_size(cnt, 14)
+            h.text(cnt, sx + s - cw - 6, sy + s - 22, 14, self.INK, shadow=False)
+            if key == held:
+                h.draw_image(self.UI + "Inventory_select.png", sx, sy, 3)
+        info = self.items["items"].get(held, {})
+        foot = f"손에 든 것: {info.get('name', '-')}  ({self.inventory.count(held)}{info.get('unit', '')})"
+        h.text(foot, x + 30, y + hh - 74, 17, self.INK, shadow=False)
+        h.text("칸을 누르면 손에 들어요 (도구 · 볍씨 · 허수아비)", x + 30, y + hh - 46, 14,
+               (0.3, 0.19, 0.14, 0.75), shadow=False)
 
     def draw_shop(self):
         h = self.hud

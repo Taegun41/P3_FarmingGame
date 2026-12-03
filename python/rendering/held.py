@@ -6,7 +6,8 @@
 
 data/items.json "held":
   도구·허수아비 {"model", "axis": 자루 방향(모델 좌표), "blade": 날 방향, "grip": 쥐는 점(자루 끝이면 손에서 시작),
-               "length": 월드 길이 m, "thick": 굵기 배율(선택, 자루에 수직 방향만)}
+               "length": 월드 길이 m, "thick": 굵기 배율(선택, 자루에 수직 방향만),
+               "bladeScale": 날이 뻗는 방향(blade)의 배율(선택, 없으면 thick과 같음)}
   볍씨 {"card": 아이콘 그림, "size": m}  -> 늘 카메라를 보는 작은 판(빌보드)에 아이콘을 붙인다
 """
 import math
@@ -94,8 +95,11 @@ class HeldItem:
             kit = self.player.scale                          # 플레이어 행렬에 이미 들어 있는 크기
             s = spec.get("length", 1.0) / length / kit
             t = s * spec.get("thick", 1.0)                   # thick: 자루에 수직인 방향만 더 키워 굵게(통통하게)
+            bl = s * spec.get("bladeScale", spec.get("thick", 1.0))   # bladeScale: 날이 뻗는 방향만 따로
             ax = np.abs(a / np.linalg.norm(a))
-            S = np.diag([*(s * ax + t * (1 - ax)), 1.0])
+            bx = np.abs(np.asarray(spec.get("blade", (0, 0, 1)), float))
+            bx = bx / np.linalg.norm(bx) * (1 - ax)
+            S = np.diag([*(s * ax + bl * bx + t * (1 - ax - bx)), 1.0])
             local = translate(*HAND) @ R @ S @ translate(*(-grip))
             inst = HeldInstance(model, lambda: self._bone() @ local)
         self.renderer.upload(model)

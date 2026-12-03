@@ -1074,15 +1074,14 @@ class Game:
                 h.draw_image(self.UI + "Inventory_select.png", x - 1, y0 - 1, 3.5)
             h.text(str(k + 1), x + 7, y0 + 4, 14, self.INK, shadow=False)
             key = HOTBAR[k][0]
-            if key == "scarecrow":                    # P3: grade in hand and how many of it
+            if key == "scarecrow":                    # P3: grade in hand (only when the player has one)
                 held = self.held_scarecrow() or self.scare_kind
                 key, name = held, "허수아비"
-                h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
-                       x + s - 30, y0 + 4, 13, (0.6, 0.25, 0.1, 1), shadow=False)
-            have = self.inventory.count(key)          # P3: tools must be bought; dim when not owned
-            self.draw_item(key, x - 1, y0 - 1, s, dim=not have)   # icon (or name) and count, like the inventory
-            if not have and self.items["items"][key].get("tool"):
-                h.text("없음", x + s / 2, y0 + s - 18, 12, (0.75, 0.2, 0.1, 0.9), center=True, shadow=False)
+                if self.inventory.count(held):
+                    h.text({"scarecrow_1": "하급", "scarecrow_2": "중급", "scarecrow_3": "상급"}[held],
+                           x + s - 30, y0 + 4, 13, (0.6, 0.25, 0.1, 1), shadow=False)
+            if self.inventory.count(key):             # P3: an empty slot until the item is in the inventory
+                self.draw_item(key, x - 1, y0 - 1, s)  # icon (or name) and count, like the inventory
         if self.hint:                                 # hint above the hotbar
             w, th = h.text_size(self.hint, 20)
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))

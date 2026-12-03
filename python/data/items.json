@@ -53,6 +53,7 @@
       "unit": "자루",
       "buy": 0,
       "tool": true,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/pickaxe-32.png",
       "held": {
         "model": "tools/pickaxe.glb",
         "axis": [
@@ -109,8 +110,23 @@
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool2.png",
       "held": {
-        "card": "icons/MV Icons Farm Tools/Individual Icons/farm-tool2.png",
-        "size": 0.55
+        "model": "tools/watering_can.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          -1,
+          0,
+          0
+        ],
+        "grip": [
+          0.06,
+          1.8,
+          0.13
+        ],
+        "length": 0.6
       }
     },
     "scarecrow_1": {

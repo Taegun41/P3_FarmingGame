@@ -41,9 +41,28 @@ class FarmView:
         self.by_tile = {}
         self.crop_inst = {}          # (i, j) -> 벼 메시 Instance (타임랩스가 크기를 키움)
         self.paddy = {}              # P3: 논 모습 -> 모델 (tilled, watered, ripe)
-        self.colliders = []          # 나무 줄기 (main.py가 scene.colliders에 더함)
+        self.colliders = []          # 나무 줄기, 바위 (처음 한 번 main.py가 scene.colliders에 더함)
+        self.tile_col = {}           # (i, j) -> 그 칸의 충돌체 (바위를 깨면 빼야 해서 칸마다 기억)
+        self.live = False            # 처음 이후로는 scene.colliders를 바로 고친다
         for t in farm.tiles:
             self.refresh(t)
+        self.live = True
+
+    def _set_collider(self, tile, col):
+        """칸의 충돌체를 바꾼다(None이면 뺀다). 충돌체에는 numpy 배열이 있어 == 대신 같은 객체인지로 찾는다."""
+        key = (tile.i, tile.j)
+        old = self.tile_col.pop(key, None)
+        if old is not None:
+            for lst in (self.colliders, self.scene.colliders):
+                for k, c in enumerate(lst):
+                    if c is old:
+                        del lst[k]
+                        break
+        if col is not None:
+            self.tile_col[key] = col
+            self.colliders.append(col)
+            if self.live:
+                self.scene.colliders.append(col)
 
     def instances(self):
         return [inst for insts in self.by_tile.values() for inst in insts]
@@ -56,6 +75,7 @@ class FarmView:
 
     def refresh(self, tile):
         rng = random.Random(tile.j * 1000 + tile.i)       # 칸마다 늘 같은 모양
+        col = None                                         # 이 칸의 충돌체 (바위, 나무 줄기)
         cx, cz = tile.center
         s = self.farm.size
         jx, jz = (rng.random() - 0.5) * s * 0.3, (rng.random() - 0.5) * s * 0.3
@@ -67,14 +87,17 @@ class FarmView:
                           rng.uniform(0, 360))
         elif tile.state == "wild_rock":                    # 바위 하나 + 자갈 하나
             shrink = 0.7 ** tile.progress                  # 한 번 친 바위는 작아져 진행이 보임
-            self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75) * shrink,
-                      rng.uniform(0, 360))
+            rock = self._put(out, rng.choice(ROCKS), cx + jx, cz + jz, s * rng.uniform(0.55, 0.75) * shrink,
+                             rng.uniform(0, 360))
+            lo, hi = rock.aabb()                           # 바위도 막는다: 가로세로 중 짧은 쪽 반지름의 70%
+            col = ("circle", np.array([rock.pos[0], rock.pos[2]]), 0.7 * min(hi[0] - lo[0], hi[2] - lo[2]) / 2,
+                   float(hi[1] - lo[1]))
             self._put(out, rng.choice(PEBBLES), cx - jx * 2 + s * 0.3, cz - jz * 2, s * rng.uniform(0.12, 0.18),
                       rng.uniform(0, 360))
         elif tile.state == "wild_tree":
             inst = self._put(out, rng.choice(TREES), cx + jx * 0.5, cz + jz * 0.5, s * rng.uniform(0.75, 0.95),
                              rng.uniform(0, 360))
-            self.colliders.append(("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0))
+            col = ("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0)
         elif tile.state in ("tilled", "planted", "ripe"):
             # P3: 코드로 만든 논 메시(rendering/paddy.py), 상태마다 하나를 모든 칸이 같이 씀. 칸을 꽉 채워 이웃과 이어짐
             # 모만 심은 논은 갈아 둔 논 모습 그대로, 물을 주면 골에 물이 찬 논(이랑 꼭대기만 섬처럼)
@@ -90,6 +113,7 @@ class FarmView:
                 out.append(inst)
         # cleared: 아무것도 없음 (잔디 바닥 그대로)
         self.by_tile[(tile.i, tile.j)] = out
+        self._set_collider(tile, col)
         if tile.crop is None:
             self.crop_inst.pop((tile.i, tile.j), None)
 

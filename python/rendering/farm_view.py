@@ -5,6 +5,7 @@
 - 모델 크기는 칸 크기에 맞춰 자동으로 배율을 정한다(키트마다 원래 크기가 달라서).
 - 나무는 기둥 충돌(원)을 만든다. 울타리는 Kenney fence_simple을 둘레에 이어 붙인다.
 """
+import copy
 import math
 import random
 
@@ -152,32 +153,67 @@ def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_ou
     return insts
 
 
-def build_fence(scene, rect, gate=None, rel="nature-kit/fence_simple.glb"):
-    """울타리 사각형 rect = [x0, z0, x1, z1]을 따라 울타리 조각을 세운다.
-    gate = [x_a, x_b]: 남쪽 변에서 비워 둘 문 자리. -> (인스턴스들, 충돌들)"""
+def build_fence(scene, rect, gate=None, rel="nature-kit/fence_planks.glb", gate_rel="nature-kit/fence_gate.glb"):
+    """울타리 사각형 rect = [x0, z0, x1, z1]을 따라 판자 울타리를 세운다 (Kenney nature-kit).
+    gate = [x_a, x_b]: 남쪽 변의 문 자리. 문틀(fence_gate에서 문짝을 뺀 것)을 그 폭에 맞춰 세운다.
+    조각은 길이 방향으로만 늘여(stretch) 변 길이에 맞추므로 높이는 어디서나 같다.
+    Kenney 울타리 모델은 칸 가장자리(z = -0.5)에 붙어 있어서, 울타리 선이 rect 위에 오도록 그만큼 되돌린다.
+    -> (인스턴스들, 충돌들)"""
     x0, z0, x1, z1 = rect
+    kit = scene.kit_scale.get(rel.split("/")[0], 1.0)
     lo, hi = load_model(rel).bounds
-    length = (hi[0] - lo[0]) * scene.kit_scale.get(rel.split("/")[0], 1.0)   # 조각 하나 길이 (x 방향)
-    insts = []
+    length = (hi[0] - lo[0]) * kit                               # 조각 하나 길이 (3 m)
+    zoff = (lo[2] + hi[2]) / 2 * kit                             # 모델 안에서 울타리 선의 z (약 -1.4 m)
+    insts, cols = [], []
+
+    def put(model_or_rel, c, fixed, along_x, width):
+        rot = 0 if along_x else 90
+        r = math.radians(rot)
+        dx, dz = -math.sin(r) * zoff, -math.cos(r) * zoff     # 모델 z = zoff 를 울타리 선으로
+        pos = [c + dx, 0, fixed + dz] if along_x else [fixed + dx, 0, c + dz]
+        if isinstance(model_or_rel, str):
+            inst = scene.make({"model": model_or_rel, "pos": pos, "rotY": rot})
+        else:
+            inst = Instance(model_or_rel, pos, rot, kit)
+        inst.stretch = width / length
+        insts.append(inst)
+        return inst
 
     def run(a, b, fixed, along_x):
         if b - a < 0.5:
             return
-        n = max(1, math.ceil((b - a) / length))
+        n = max(1, round((b - a) / length))
         step = (b - a) / n
         for k in range(n):
-            c = a + step * (k + 0.5)
-            pos = [c, 0, fixed] if along_x else [fixed, 0, c]
-            insts.append(scene.make({"model": rel, "pos": pos, "rotY": 0 if along_x else 90,
-                                     "scale": step / length}))
+            inst = put(rel, a + step * (k + 0.5), fixed, along_x, step)
+            col = make_collider(inst.name, *inst.aabb(), inst.pos)
+            if col:
+                cols.append(col)
 
     run(x0, x1, z0, True)                                     # 북
-    if gate:                                                  # 남 (문 자리 비움)
+    if gate:                                                  # 남: 문 자리 양옆 + 문틀
         run(x0, gate[0], z1, True)
         run(gate[1], x1, z1, True)
+        w = gate[1] - gate[0]
+        mid = (gate[0] + gate[1]) / 2
+        put(gate_frame(gate_rel), mid, z1, True, w)
+        door = 0.3 * w                                        # 문짝 자리(모델 폭의 30%)는 지나갈 수 있게 비운다
+        for a, b in ((gate[0], mid - door / 2), (mid + door / 2, gate[1])):
+            cols.append(("box", np.array([a, z1 - 0.15]), np.array([b, z1 + 0.15]), 0.9))
     else:
         run(x0, x1, z1, True)
     run(z0, z1, x0, False)                                    # 서
     run(z0, z1, x1, False)                                    # 동
-    cols = [c for c in (make_collider(i.name, *i.aabb(), i.pos) for i in insts) if c]
     return insts, cols
+
+
+def gate_frame(rel):
+    """fence_gate에서 문짝(노드 "gate")만 뺀 모델: 늘 열려 있는 문틀. 메시(GPU 버퍼)는 원본과 같이 쓴다."""
+    src = load_model(rel)
+    m = copy.copy(src)
+    m.nodes = [dict(n) for n in src.nodes]
+    for n in m.nodes:
+        if n["name"] == "gate":
+            n["mesh"] = None
+    m.name = "fence_gate_frame"
+    return m

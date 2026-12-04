@@ -28,6 +28,10 @@ CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
 TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed", "볍씨"),
          ("watering_can", "물뿌리개")]                 # 핫바 순서
 WATER_MIN = 15                                       # 물 주기에 드는 시간(분)
+CARE_MIN = 10                                        # 농약 치기, 지지대 세우기에 드는 시간(분)
+# P3 대비 (P2 L-시스템의 pest_prep, rain_prep 스위치를 켠다): 확률은 crops.json pestPrepared, lodgePrepared
+CARE = {"pesticide": ("농약", "농약 치기", "농협", "sprayed", "이번 달은 이미 농약을 쳤다."),
+        "stake": ("지지대", "지지대 세우기", "고물상", "staked", "지지대가 이미 서 있다.")}
 
 # 논의 물 상태 (P3): 모를 심으면 부족에서 시작하고, 물을 줄 때마다 한 칸 오른다(과다가 끝).
 # 잘 때의 상태로 그달 결과가 정해지고, 깨어나면 칸마다 새 상태가 무작위로 정해진다(폭우 뒤엔 물이 많은 쪽으로).
@@ -78,6 +82,8 @@ class Tile:
         self.crop = None                   # 심은 벼 (logic.lsystem.RiceCrop)
         self.moist = DRY                   # 논의 물 상태 (모 심은 논만): DRY 부족 / OK 정상 / WET 과다
         self.dry_streak = 0                # 부족인 채로 넘긴 달 수 (2가 되면 벼가 말라 죽는다)
+        self.sprayed = False               # P3: 이번 달 농약을 쳤나 (병충해 대비, 자고 나면 다시)
+        self.staked = False                # P3: 지지대를 세웠나 (폭우 대비, 수확할 때까지)
         self.sunlight = 1.0                # 이번 달 일조량 0~1 (3·4단계에서 shadow map으로 측정, 지금은 F8로 시험)
 
     @property
@@ -180,6 +186,15 @@ class Farm:
             return False, "큰 나무다... 지금은 벨 방법이 없다."
         if tile.state == PLANTED and tile.crop is not None:     # 물 상태는 글자로 알려 주지 않는다(논 모습으로)
             info = f"(벼 {STAGES[tile.crop.stage]}, 일조량 {tile.sunlight:.0%})"
+            if tool in CARE:                                     # P3: 농약(병충해), 지지대(폭우)
+                name, verb, shop, flag, done = CARE[tool]
+                if self.inventory is not None and self.inventory.count(tool) < 1:
+                    return False, f"{name}{josa(name)} 없다... 마을 {shop}에 가 봐야겠다."
+                if getattr(tile, flag):
+                    return False, f"{done} {info}"
+                if self.tired:
+                    return False, TIRED
+                return True, f"E: {verb} ({self.work_cost(CARE_MIN)}분)"
             if tool != "watering_can":
                 return False, f"벼가 자라고 있다... 논 물을 잘 살펴보자. {info}"
             if self.inventory is not None and self.inventory.count(tool) < 1:
@@ -208,6 +223,13 @@ class Farm:
         ok, text = self.check(tile, tool)
         if not ok:
             return False, text, False
+        if tile.state == PLANTED and tool in CARE:           # 농약 치기, 지지대 세우기 (물건 1개)
+            name, verb, _, flag, _ = CARE[tool]
+            self.spend(self.work_cost(CARE_MIN))
+            if self.inventory is not None:
+                self.inventory.take(tool, 1)
+            setattr(tile, flag, True)
+            return True, f"{verb} 완료! 지금 {self.now()}", True
         if tile.state == PLANTED:                            # 물 주기 (check에서 물뿌리개·시간 확인)
             self.spend(self.work_cost(WATER_MIN))
             tile.moist = min(WET, tile.moist + 1)            # 물을 줄 때마다 한 칸 (과다가 끝)
@@ -236,6 +258,7 @@ class Farm:
             msg = (f"수확! 벼 {c['ok']}개 (쭉정이 {c['empty'] - eaten}{bird}, 쓰러짐 {c['lodged']}) "
                    f"지금 {self.now()}")
             tile.crop = None
+            tile.staked = False                              # 지지대도 같이 걷는다
         tile.state, tile.progress = nxt, 0
         return True, msg, True
 
@@ -510,11 +533,14 @@ class Farm:
         self.last_rain = rain
         # 한 달 결산 (logic/report.py가 글로 만든다): 그달 초에 벼가 있던 칸 기준
         rep = {"tiles": 0, "grown": 0, "wet": 0, "dry": 0, "dead": 0, "bird": 0, "bird_open": 0,
-               "bird_ears": 0, "beast": 0, "beast_ears": 0, "pest": 0, "rain": rain, "ripe": 0}
+               "bird_ears": 0, "beast": 0, "beast_ears": 0, "pest": 0, "pest_open": 0, "rain": rain, "ripe": 0,
+               "lodged": 0, "lodged_open": 0, "sprayed": 0, "staked": 0}
         self.report = rep
         for t in self.tiles:
             if t.state == PLANTED and t.crop is not None:
                 rep["tiles"] += 1
+                rep["sprayed"] += t.sprayed
+                rep["staked"] += t.staked
             if t.state == PLANTED and t.crop is not None and t.moist != OK:
                 if t.moist == WET:                           # 과다: 성장만 멈춘다
                     t.dry_streak = 0
@@ -522,7 +548,7 @@ class Farm:
                     continue
                 t.dry_streak += 1                            # 부족: 잎이 시들고, 두 달 연속이면 말라 죽는다
                 if t.dry_streak >= 2:
-                    t.state, t.crop, t.dry_streak = TILLED, None, 0
+                    t.state, t.crop, t.dry_streak, t.staked = TILLED, None, 0, False
                     self.water_result["dead"] += 1
                 else:
                     t.crop.wilt(p.get("wiltRate", 0.35))
@@ -535,6 +561,8 @@ class Farm:
                 t.crop.guarded = self.guarded(t)
                 beast = not t.fenced                        # 울타리 밖: 짐승이 늘(100%) 와서 뜯어 먹는다
                 eaten = t.crop.eaten
+                t.crop.pest_prep, t.crop.rain_prep = t.sprayed, t.staked   # P3 대비: 병드는/쓰러지는 확률이 준다
+                lodged = t.crop.counts()["lodged"]
                 t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird, beast=beast)
                 rep["grown"] += 1
                 birds = t.crop.eaten - eaten - t.crop.beast_last
@@ -552,6 +580,10 @@ class Farm:
                 if t.crop.counts()["sick"] > sick:
                     hit["pest"].append(t.number)
                     rep["pest"] += 1
+                    rep["pest_open"] += not t.sprayed
+                if t.crop.counts()["lodged"] > lodged:          # 폭우에 이삭이 쓰러졌다
+                    rep["lodged"] += 1
+                    rep["lodged_open"] += not t.staked
                 if t.crop.stage >= RIPE_STAGE:
                     t.state = RIPE
                     rep["ripe"] += 1
@@ -570,6 +602,7 @@ class Farm:
         odds = MOIST_ODDS_RAIN if getattr(self, "last_rain", False) else MOIST_ODDS
         out = []
         for t in self.tiles:
+            t.sprayed = False                                # 농약은 한 달만 간다
             if t.state == PLANTED and t.crop is not None:
                 u, m = rng.random(), DRY
                 if u >= odds[0]:

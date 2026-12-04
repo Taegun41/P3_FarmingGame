@@ -177,3 +177,37 @@ class PaddyModel(PlaneModel):
         self.materials = mats
         allp = np.vstack([p.position for p in prims])
         self.bounds = (allp.min(0), allp.max(0))
+
+
+class StakeModel(PlaneModel):
+    """P3 지지대 (폭우 대비): 논 네 귀퉁이의 가는 말뚝 4개 + 둘레를 두른 끈. 지지대를 세운 칸마다 같이 쓴다."""
+
+    POST_H, POST_W, ROPE_Y = 0.95, 0.06, 0.55
+
+    def __init__(self, size, seed=9):
+        super().__init__(size, (1, 1, 1))
+        hw = size / 2 - BUND_W * 0.8
+        m = Mesh(size)
+        pw = self.POST_W
+        for sx in (-1, 1):
+            for sz in (-1, 1):                               # 말뚝: 아주 가는 상자
+                m.ridge(sx * hw - pw / 2, sx * hw + pw / 2, sz * hw, pw, pw * 0.7, 0.0, self.POST_H)
+        for side in range(4):                               # 끈: 동서로 뻗은 가는 띠를 네 변으로 돌려 붙인다
+            r = Mesh(size)
+            r.ridge(-hw, hw, hw, 0.025, 0.025, self.ROPE_Y, 0.025)
+            c, s_ = [(1, 0), (0, 1), (-1, 0), (0, -1)][side]
+            R = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]], np.float32)
+            k = len(m.p)
+            for v, nn in zip(r.p, r.n):
+                p = R @ v
+                m.p.append(p)
+                m.n.append(R @ nn)
+                m.uv.append((p[0] / size + 0.5, p[2] / size + 0.5))
+            m.i += [k + j for j in r.i]
+        self.name = "paddy-stakes"
+        self.materials = [{"name": "stake-wood", "color": np.ones(4, np.float32),
+                           "image": ("rgba", "stake-wood", noise_texture((150, 112, 66), (118, 86, 50), (176, 138, 88), seed))}]
+        prims = [m.primitive(0)]
+        self.meshes = [prims]
+        allp = np.vstack([p.position for p in prims])
+        self.bounds = (allp.min(0), allp.max(0))

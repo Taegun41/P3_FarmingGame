@@ -12,7 +12,7 @@ import random
 import numpy as np
 
 from physics import make_collider
-from rendering.paddy import PaddyModel
+from rendering.paddy import PaddyModel, StakeModel
 from rendering.plant_mesh import build_crop_model
 from scene import Instance, load_model
 
@@ -111,6 +111,11 @@ class FarmView:
                 self.paddy[kind] = PaddyModel(kind, s)
                 self.renderer.upload(self.paddy[kind])
             out.append(Instance(self.paddy[kind], (cx, 0.0, cz)))
+            if getattr(tile, "staked", False):           # P3: 지지대 (폭우 대비)
+                if "stakes" not in self.paddy:
+                    self.paddy["stakes"] = StakeModel(s)
+                    self.renderer.upload(self.paddy["stakes"])
+                out.append(Instance(self.paddy["stakes"], (cx, 0.0, cz)))
             if tile.crop is not None:                     # 벼: L-시스템 문자열 -> 3D 굴성 터틀 메시 (칸당 하나)
                 inst = Instance(build_crop_model(tile.crop, s), (cx, DIRT_LIFT, cz))
                 self.crop_inst[(tile.i, tile.j)] = inst

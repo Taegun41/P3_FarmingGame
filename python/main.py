@@ -846,18 +846,22 @@ class Game:
     # this part is only the motion and sound, so either can change without the other.
     SWING = {"sickle": ("attack-melee-right", "tool_sickle"), "pickaxe": ("attack-melee-right", "tool_pickaxe"),
              "hoe": ("attack-melee-right", "tool_hoe"), "seed": ("pick-up", "tool_seed"),
-             "watering_can": ("pick-up", "tool_water")}
+             "watering_can": ("pick-up", "tool_water"), "pesticide": ("pick-up", "tool_water"),
+             "stake": ("attack-melee-right", "tool_pickaxe")}
     # P3 work animation: the swing clip is restarted for each strike, chips fly at each hit, the tile changes
     # at the last hit. tool -> (clips in turn, seconds per strike, chips)
     WORK = {"pickaxe": (["attack-melee-right"] * 3, 0.33, "rock"),
             "hoe": (["pick-up"] * 3, 0.36, "dirt"),            # bend down and drag the hoe back (HOE_PULL)
             "sickle": (["attack-melee-right", "attack-melee-left"], 0.42, "grass"),
             "seed": (["pick-up"], 0.5, None),
-            "watering_can": (["pick-up"], 0.6, None)}
+            "watering_can": (["pick-up"], 0.6, None),
+            "pesticide": (["pick-up", "pick-up"], 0.4, "mist"),     # P3: spray twice, a green mist rises
+            "stake": (["attack-melee-right"] * 2, 0.33, None)}      # P3: knock the stakes in
     CONTACT = 0.2           # s into a strike when the tool lands
     HOE_PULL = 0.55         # m/s the player steps back while dragging the hoe through the soil
     CHIPS = {"rock": ("Pebble_Round_1", 0.16, None), "dirt": ("Pebble_Square_2", 0.14, (0.55, 0.36, 0.22)),
-             "grass": ("Grass_Wispy_Tall", 0.3, None)}     # model, width, tint (dirt = brown pebbles)
+             "grass": ("Grass_Wispy_Tall", 0.3, None),
+             "mist": ("Pebble_Round_1", 0.09, (0.62, 0.86, 0.45))}   # model, width, tint (dirt, mist = tinted pebbles)
 
     def start_swing(self, tile, tool):
         ok, msg = self.farm.check(tile, tool)
@@ -1160,7 +1164,9 @@ class Game:
                     self.chip_models[kind] = m
                 inst.model = self.chip_models[kind]
             self.renderer.upload(inst.model)
-            if kind == "dirt":                                 # clods are pulled low along the ground toward the player
+            if kind == "mist":                                 # pesticide: little green drops drift up and fall slowly
+                vel = np.array([random.uniform(-0.8, 0.8), random.uniform(3.0, 3.8), random.uniform(-0.8, 0.8)])
+            elif kind == "dirt":                               # clods are pulled low along the ground toward the player
                 d = (p - c) * np.array([1, 0, 1])
                 d = d / (np.linalg.norm(d) or 1)
                 vel = d * random.uniform(1.2, 2.2) + np.array([random.uniform(-0.6, 0.6), random.uniform(1.0, 1.6),

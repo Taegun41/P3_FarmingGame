@@ -111,7 +111,7 @@
       "unit": "자루",
       "buy": 0,
       "tool": true,
-      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png",
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png",
       "held": {
         "model": "tools/sickle.glb",
         "axis": [
@@ -167,7 +167,7 @@
       "unit": "자루",
       "buy": 0,
       "tool": true,
-      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png",
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png",
       "held": {
         "model": "tools/Hoe.glb",
         "axis": [
@@ -213,6 +213,26 @@
           -0.4
         ],
         "length": 0.5
+      }
+    },
+    "pesticide": {
+      "name": "농약",
+      "unit": "봉",
+      "buy": 0,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds55.png",
+      "held": {
+        "card": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds55.png",
+        "size": 0.45
+      }
+    },
+    "stake": {
+      "name": "지지대",
+      "unit": "개",
+      "buy": 0,
+      "icon": "icons/models/stake.png",
+      "held": {
+        "card": "icons/models/stake.png",
+        "size": 0.45
       }
     },
     "fishing_rod": {

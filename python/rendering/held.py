@@ -119,3 +119,99 @@ class HeldItem:
         if key not in self.cache:
             self.cache[key] = self._make(key, spec)
         return self.cache[key]
+
+
+# -- P3 밀짚모자: 플레이어 머리 뼈(head)에 붙여 그리는, 코드로 만든 모자 ----------------------------------
+def _lathe(profile, seg=18):
+    """(반지름, 높이) 단면을 y축으로 돌려 만든 면. (위치, 법선, 인덱스), 앞면은 바깥/위."""
+    pos, idx = [], []
+    for k in range(seg + 1):
+        a = 2 * math.pi * k / seg
+        for r, y in profile:
+            pos.append((r * math.cos(a), y, r * math.sin(a)))
+    n = len(profile)
+    for k in range(seg):
+        for q in range(n - 1):
+            a, b, c, d = k * n + q, k * n + q + 1, (k + 1) * n + q, (k + 1) * n + q + 1
+            idx += [a, b, c, b, d, c]
+    pos = np.array(pos, np.float32)
+    idx = np.array(idx, np.uint32)
+    nrm = np.zeros_like(pos)
+    t = idx.reshape(-1, 3)
+    fn = np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]])
+    for c in range(3):
+        np.add.at(nrm, t[:, c], fn)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    return pos, nrm, idx
+
+
+class StrawHatModel(PlaneModel):
+    """밀짚모자: 넓은 챙 + 둥근 꼭대기 + 붉은 띠. 크기 1 = 머리 폭 (HeadHat이 머리에 맞춰 키운다).
+    챙은 윗면과 아랫면을 따로 만들어 아래에서 봐도 보인다(뒷면 제거)."""
+
+    def __init__(self):
+        super().__init__(1.0, (1.0, 1.0, 1.0))
+        self.name = "straw_hat"
+        crown = [(0.0, 0.30), (0.30, 0.29), (0.45, 0.24), (0.49, 0.12), (0.50, 0.02)]   # 꼭대기 -> 아래
+        brim_top = [(0.50, 0.02), (0.66, -0.01), (0.80, -0.06)]                         # 챙 윗면 (안 -> 밖)
+        brim_bot = [(0.80, -0.07), (0.66, -0.025), (0.50, 0.0)]                         # 챙 아랫면 (밖 -> 안)
+        band = [(0.505, 0.11), (0.505, 0.03)]                                           # 띠 (위 -> 아래)
+        groups = [((0.86, 0.72, 0.42), crown + [], brim_top, brim_bot), ((0.62, 0.16, 0.12), band)]
+        prims, mats, allp = [], [], []
+        for k, (color, *profiles) in enumerate(groups):
+            P, N, I, off = [], [], [], 0
+            for prof in profiles:
+                p, n_, i = _lathe(prof)
+                P.append(p)
+                N.append(n_)
+                I.append(i + off)
+                off += len(p)
+            pr = gltf.Primitive()
+            pr.position, pr.normal = np.vstack(P), np.vstack(N)
+            pr.uv = np.zeros((len(pr.position), 2), np.float32)
+            pr.indices, pr.material = np.concatenate(I), k
+            prims.append(pr)
+            mats.append({"name": f"hat-{k}", "color": np.array([*[c ** 2.2 for c in color], 1.0], np.float32),
+                         "image": None, "double": True})
+            allp.append(pr.position)
+        self.meshes, self.materials = [prims], mats
+        allp = np.vstack(allp)
+        self.bounds = (allp.min(0), allp.max(0))
+
+
+class HeadHat:
+    """플레이어 머리 뼈(head)에 모자를 붙인다: 쉬는 자세의 머리 메시 꼭대기와 폭을 재서 그 위에 얹는다."""
+
+    def __init__(self, player_inst, renderer, sink=0.12, tilt_deg=-8.0):
+        self.player = player_inst
+        m = player_inst.model
+        names = [n["name"] for n in m.nodes]
+        self.head = names.index("head") if "head" in names else None
+        self.inst = None
+        if self.head is None:
+            return
+        rest = m.world_matrices(m.rest_pose())
+        H = rest[self.head]
+        pts = []
+        for i, node in enumerate(m.nodes):                      # 머리 메시 정점을 머리 뼈 좌표로
+            if node["mesh"] is None or "head" not in node["name"]:
+                continue
+            for pr in m.meshes[node["mesh"]]:
+                v = np.c_[pr.position, np.ones(len(pr.position))]
+                if node["skin"] is None:
+                    v = v @ rest[i].T
+                pts.append((v @ np.linalg.inv(H).T)[:, :3])
+        if not pts:
+            self.head = None
+            return
+        pts = np.vstack(pts)
+        lo, hi = pts.min(0), pts.max(0)
+        w = max(hi[0] - lo[0], hi[2] - lo[2])                   # 머리 폭
+        top = hi[1] - (hi[1] - lo[1]) * sink                    # 정수리보다 조금 아래에 쓴다
+        c = (lo + hi) / 2
+        t = math.radians(tilt_deg)
+        tilt = np.array([[1, 0, 0, 0], [0, math.cos(t), -math.sin(t), 0], [0, math.sin(t), math.cos(t), 0], [0, 0, 0, 1]])
+        self.local = translate(c[0], top, c[2]) @ tilt @ np.diag([w, w, w, 1.0])
+        model = StrawHatModel()
+        renderer.upload(model)
+        self.inst = HeldInstance(model, lambda: self.player.matrix() @ self.player.node_world()[self.head] @ self.local)

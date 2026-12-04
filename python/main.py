@@ -54,7 +54,7 @@ from rendering.critters import Swarm
 from rendering.rain import Rain
 from rendering.intro import Intro
 from rendering.npcs import Npc
-from rendering.held import HeldItem
+from rendering.held import HeadHat, HeldItem
 from rendering.water import WATER_Y, lake_shape, make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
@@ -202,6 +202,7 @@ class Game:
         if self.farm:
             self.farm.items = self.items["items"]        # P3: scarecrow ranges
         self.held = HeldItem(self.player.inst, self.renderer, UI_DIR, self.cam)   # P3: item in the right hand
+        self.hat = HeadHat(self.player.inst, self.renderer).inst                    # P3: straw hat on the head bone
         self.fence_insts = {}                    # P3: edge -> (Instance, colliders), follows farm.fences
         self.lake = None                         # P3: (center, angles, shore radii) for fishing
         self.fishing, self.fish_spot = None, None   # P3: fishing state, where a cast would land
@@ -1582,6 +1583,8 @@ class Game:
                 held = self.held.instance(key, self.items["items"].get(key, {}).get("held"))
                 if held is not None:
                     visible.append(held)
+            if self.hat is not None:                  # P3: the farmer's straw hat
+                visible.append(self.hat)
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)

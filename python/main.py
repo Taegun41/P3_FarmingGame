@@ -306,7 +306,7 @@ class Game:
         self.land_open = False                   # P3: the realtor's farm map (click tiles to buy)
         self.land_sel = set()                    # selected tiles (i, j)
         self.land_drag = None                    # P3: rectangle being dragged on the map {a, b, remove}
-        self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
+        self.debug_overlay = False               # P3 debug (F2): tile numbers, position, compass, counts (off in play)
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
         self.fps = 0.0
@@ -1590,7 +1590,8 @@ class Game:
             self.hint = self.build_hint(self.farm.check_edge(self.target_edge, self.held_key())[1],
                                         self.target_edge in self.farm.fences)
         elif self.target_tile is not None:
-            self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, self.held_key() or "")[1]
+            num = f"[{self.target_tile.number}번] " if self.debug_overlay else ""   # P3: tile numbers only in debug
+            self.hint = num + self.farm.check(self.target_tile, self.held_key() or "")[1]
         else:
             self.hint = ""
         self.message_t = max(0.0, self.message_t - dt)

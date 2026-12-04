@@ -41,7 +41,7 @@ class FarmView:
         self.farm, self.scene, self.renderer = farm, scene, renderer
         self.by_tile = {}
         self.crop_inst = {}          # (i, j) -> 벼 메시 Instance (타임랩스가 크기를 키움)
-        self.paddy = {}              # P3: 논 모습 -> 모델 (tilled, watered, ripe)
+        self.paddy = {}              # P3: 논 모습 -> 모델 (tilled, dry, parched, watered, flooded, ripe)
         self.colliders = []          # 나무 줄기, 바위 (처음 한 번 main.py가 scene.colliders에 더함)
         self.tile_col = {}           # (i, j) -> 그 칸의 충돌체 (바위를 깨면 빼야 해서 칸마다 기억)
         self.live = False            # 처음 이후로는 scene.colliders를 바로 고친다
@@ -101,8 +101,12 @@ class FarmView:
             col = ("circle", np.array([inst.pos[0], inst.pos[2]]), TREE_RADIUS, 4.0)
         elif tile.state in ("tilled", "planted", "ripe"):
             # P3: 코드로 만든 논 메시(rendering/paddy.py), 상태마다 하나를 모든 칸이 같이 씀. 칸을 꽉 채워 이웃과 이어짐
-            # 모만 심은 논은 갈아 둔 논 모습 그대로, 물을 주면 골에 물이 찬 논(이랑 꼭대기만 섬처럼)
-            kind = ("watered" if tile.watered else "tilled") if tile.state == "planted" else tile.state
+            # 모 심은 논은 물 상태를 모습으로만 보여 준다(글자로 알려 주지 않음):
+            # 부족 = 갈라진 마른 흙(두 달째면 더 허옇게), 정상 = 골에 물이 찬 논, 과다 = 이랑까지 잠긴 논
+            if tile.state == "planted":
+                kind = (("parched" if tile.dry_streak else "dry"), "watered", "flooded")[tile.moist]
+            else:
+                kind = tile.state
             if kind not in self.paddy:
                 self.paddy[kind] = PaddyModel(kind, s)
                 self.renderer.upload(self.paddy[kind])

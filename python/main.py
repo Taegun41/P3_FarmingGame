@@ -549,9 +549,9 @@ class Game:
         return old, changed, (self.farm.events if self.farm else [])
 
     def dry_out(self):
-        """P3: after sleeping the paddies dry out (until a sprinkler exists), so they must be watered again."""
+        """P3: after sleeping every planted paddy gets a new random water state (dry / ok / overflowing)."""
         if self.farm:
-            for t in self.farm.dry_out():
+            for t in self.farm.new_moisture():
                 self.farm_view.refresh(t)
 
     def start_sleep(self):
@@ -622,7 +622,7 @@ class Game:
             self.sky.reset()
             self.swarm.clear()
             self.rain.stop()
-            self.dry_out()                               # P3: woke up: the water is gone, water again
+            self.dry_out()                               # P3: woke up: new water state for each paddy
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, 1.0)
             c = self.cam
@@ -631,9 +631,12 @@ class Game:
         elif s["phase"] == "in2":
             self.sleep = None
             n = len(s["tiles"])
-            dry = self.farm.dry_tiles if self.farm else 0
-            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {n}칸이 자랐어요. " if n else "")
-                     + (f"물을 안 준 {dry}칸은 자라지 않았어요. " if dry else "")
+            w = self.farm.water_result if self.farm else {"dry": 0, "wet": 0, "dead": 0}
+            grown = n - w["dry"] - w["dead"]
+            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {grown}칸이 자랐어요. " if grown else "")
+                     + (f"물이 넘친 {w['wet']}칸은 자라지 않았어요. " if w["wet"] else "")
+                     + (f"물이 모자란 {w['dry']}칸은 잎이 시들었어요. " if w["dry"] else "")
+                     + (f"{w['dead']}칸은 말라 죽었어요... " if w["dead"] else "")
                      + f"이자 {self.last_interest:,}원이 빚에 붙었어요", 3.5)
             print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
 

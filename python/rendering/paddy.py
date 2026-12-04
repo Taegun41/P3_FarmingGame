@@ -4,6 +4,8 @@
                       모만 심고 물을 안 준 논도 이 모습을 쓴다.
   물 댄 논 (watered): 논두렁 + 마디마디 끊긴 이랑 + 골 높이의 물. 높은 마디만 물 위로 나와 섬처럼 보인다
   익은 벼 (ripe): 논두렁 + 물을 뺀 짙은 진흙
+  물 부족 (dry / parched): 갈아 둔 논 모습 + 허연 마른 흙과 갈라진 틈. parched(두 달째)는 더 허옇다
+  물 과다 (flooded): 물 댄 논인데 물 면이 높아 이랑이 거의 다 잠기고 논두렁 밑동까지 물이 찬다
 
 흙판이 칸을 꽉 채우고, 논두렁은 칸 바깥쪽 절반 폭만 차지해서 이웃한 칸과 틈 없이 이어진다
 (두 칸의 논두렁이 만나 논두렁 하나가 된다). 색은 작은 잡음 텍스처(32 x 32, 최근접 필터)로 얼룩지게 한다.
@@ -15,6 +17,7 @@ from scene import PlaneModel
 
 TOP = 0.04          # 흙판 윗면 (바닥보다 조금 위: z-fighting 방지)
 WATER = TOP + 0.075  # 물 면: 이랑 마디(높이 0.04~0.13)의 중간쯤이라 높은 마디만 섬처럼 나온다
+FLOOD = TOP + 0.15   # 과다: 이랑 마디보다 높아 다 잠긴다
 BUND_H, BUND_W = 0.22, 0.22
 
 
@@ -109,8 +112,23 @@ def islands(m, hw, size, seed, rows=5):
                     rng.uniform(0.04, 0.13))
 
 
+def cracks(tex, seed):
+    """마른 논: 텍스처에 갈라진 틈(짙은 선) 몇 줄을 그린다."""
+    rng = np.random.default_rng(seed + 11)
+    t = tex.copy()
+    n = t.shape[0]
+    for _ in range(7):
+        x, y = rng.integers(0, n, 2)
+        for _ in range(rng.integers(6, 14)):        # 지그재그로 뻗는 틈
+            t[y % n, x % n, :3] = (78, 56, 38)
+            x += rng.integers(-1, 2)
+            y += 1 if rng.random() < 0.5 else 0
+            x += 1 if rng.random() < 0.5 else 0
+    return t
+
+
 class PaddyModel(PlaneModel):
-    """kind: "tilled" | "watered" | "ripe" 한 칸(가로세로 size m)짜리 모델."""
+    """kind: "tilled" | "dry" | "parched" | "watered" | "flooded" | "ripe" 한 칸(가로세로 size m)짜리 모델."""
 
     def __init__(self, kind, size, seed=3):
         super().__init__(size, (1, 1, 1))
@@ -118,8 +136,16 @@ class PaddyModel(PlaneModel):
         soil, other = Mesh(size), Mesh(size)
         mats = [{"name": "paddy-soil", "color": np.ones(4, np.float32), "image": None},
                 {"name": "paddy-water", "color": np.ones(4, np.float32), "image": None}]
-        if kind == "tilled":
-            mats[0]["image"] = ("rgba", "soil-dry", noise_texture((150, 104, 68), (122, 82, 52), (172, 126, 86), seed))
+        if kind in ("tilled", "dry", "parched"):
+            if kind == "tilled":
+                tex = noise_texture((150, 104, 68), (122, 82, 52), (172, 126, 86), seed)
+            elif kind == "dry":                          # 마른 흙: 밝고 허옇게 + 진한 틈(갈라짐)
+                tex = noise_texture((182, 148, 108), (96, 70, 46), (204, 176, 138), seed + 4)
+            else:                                        # 두 달째: 더 허옇게 바랜 흙
+                tex = noise_texture((206, 184, 150), (110, 84, 58), (226, 210, 182), seed + 5)
+            if kind != "tilled":
+                tex = cracks(tex, seed)
+            mats[0]["image"] = ("rgba", f"soil-{kind}", tex)
             slab(soil, h, TOP)
             rng = np.random.default_rng(seed)
             rows = 5
@@ -130,7 +156,8 @@ class PaddyModel(PlaneModel):
                            0.11 + rng.uniform(-0.025, 0.025))
             prims = [soil.primitive(0)]
         else:
-            wet = kind == "watered"
+            wet = kind in ("watered", "flooded")
+            level = FLOOD if kind == "flooded" else WATER
             mats[0]["image"] = ("rgba", "soil-bund", noise_texture((128, 96, 62), (104, 78, 50), (146, 112, 74), seed + 1))
             bunds(soil, size)
             slab(soil, h, TOP)
@@ -139,7 +166,8 @@ class PaddyModel(PlaneModel):
                 islands(soil, hw, size, seed)
                 mats[1]["image"] = ("rgba", "paddy-water",       # 물 면: 탁한 하늘색 + 물결 줄무늬
                                     noise_texture((112, 150, 158), (92, 128, 138), (150, 186, 190), seed + 2, stripes=True))
-                other.quad((-hw, WATER, -hw), (-hw, WATER, hw), (hw, WATER, hw), (hw, WATER, -hw))
+                ew = hw + (BUND_W * 0.25 if kind == "flooded" else 0)    # 과다: 논두렁 비탈까지 물이 올라옴
+                other.quad((-ew, level, -ew), (-ew, level, ew), (ew, level, ew), (ew, level, -ew))
             else:                                        # 익은 벼: 물을 뺀 짙은 진흙
                 mats[1]["image"] = ("rgba", "paddy-mud", noise_texture((96, 72, 50), (80, 60, 42), (114, 88, 62), seed + 3))
                 other.quad((-hw, TOP + 0.03, -hw), (-hw, TOP + 0.03, hw), (hw, TOP + 0.03, hw), (hw, TOP + 0.03, -hw))

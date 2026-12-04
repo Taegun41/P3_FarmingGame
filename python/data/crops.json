@@ -5,7 +5,7 @@
       "pestChance": 0.35, "pestBase": 0.12, "pestPrepared": 0.02,
       "sickToEmpty": 2, "emptyChance": 0.5, "lowSunEmpty": 0.5,
       "rainChance": 0.3, "lodgeBase": 0.45, "lodgePrepared": 0.08,
-      "birdChance": 0.3, "birdRate": 0.3, "scarecrowFactor": 0.2,
+      "birdChance": 0.3, "birdRate": 0.3, "scarecrowFactor": 0.2, "wiltRate": 0.35,
       "beastRate": 0.6
     },
     "hills": 3,

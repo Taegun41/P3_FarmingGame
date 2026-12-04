@@ -1,7 +1,7 @@
 """농장 칸: 야생 땅을 도구로 정리하고 경작해서 모를 심는다 (P3).
 
 칸 상태:
-    wild_grass --낫(1)--------------> cleared --괭이(1)--> tilled --볍씨(1)--> planted --물뿌리개--> (watered)
+    wild_grass --낫(1)--------------> cleared --괭이(1)--> tilled --볍씨(1)--> planted (물 상태: 부족/정상/과다)
     wild_rock  --곡괭이(1) x 2번 친다--^
     wild_tree  (지금은 벨 수 없음. 도끼와 그늘 제거는 Should)
 
@@ -28,6 +28,14 @@ CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
 TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed", "볍씨"),
          ("watering_can", "물뿌리개")]                 # 핫바 순서
 WATER_MIN = 15                                       # 물 주기에 드는 시간(분)
+
+# 논의 물 상태 (P3): 모를 심으면 부족에서 시작하고, 물을 줄 때마다 한 칸 오른다(과다가 끝).
+# 잘 때의 상태로 그달 결과가 정해지고, 깨어나면 칸마다 새 상태가 무작위로 정해진다(폭우 뒤엔 물이 많은 쪽으로).
+#   부족: 자라지 않고 잎이 시든다, 두 달 연속이면 말라 죽는다 / 정상: 자란다 / 과다: 성장만 멈춘다
+# 플레이어에게는 글자가 아니라 논 모습(rendering/paddy.py)으로만 보인다.
+DRY, OK, WET = 0, 1, 2
+MOIST_ODDS = (0.45, 0.35, 0.20)                      # 다음 달 상태 확률: 부족, 정상, 과다
+MOIST_ODDS_RAIN = (0.15, 0.45, 0.40)                 # 폭우가 온 달 뒤
 TIRED = "너무 피곤하다... 이제 들어가서 쉬자."             # 22:00 이후 농사일을 하려 할 때
 TOOL_NAME = dict(TOOLS)
 TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
@@ -68,7 +76,8 @@ class Tile:
         self.owned = fenced                # 내 땅인가: 처음엔 울타리 안 논만, 나머지는 공인중개사에게 산다
         self.progress = 0                  # 여러 번 쳐야 하는 칸에서 지금까지 친 횟수
         self.crop = None                   # 심은 벼 (logic.lsystem.RiceCrop)
-        self.watered = False               # 이번 달 물을 줬나 (모 심은 논만, 자고 일어나면 마른다)
+        self.moist = DRY                   # 논의 물 상태 (모 심은 논만): DRY 부족 / OK 정상 / WET 과다
+        self.dry_streak = 0                # 부족인 채로 넘긴 달 수 (2가 되면 벼가 말라 죽는다)
         self.sunlight = 1.0                # 이번 달 일조량 0~1 (3·4단계에서 shadow map으로 측정, 지금은 F8로 시험)
 
     @property
@@ -133,7 +142,8 @@ class Farm:
         self.inventory = inventory
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
         self.months = 0            # 지난 달 수 (사건 날짜의 난수 씨앗)
-        self.dry_tiles = 0         # 지난달 물을 안 줘서 자라지 않은 칸 수
+        self.water_result = {"dry": 0, "wet": 0, "dead": 0}   # 지난달 물 때문에 못 자란 칸, 죽은 칸
+        self.last_rain = False     # 지난달 폭우가 왔나 (이번 달 물 상태 확률)
         self.force_events = False  # 시험용: 폭우·병충해·참새가 매달 온다 (main.py가 CG_EVENTS=all이면 켬)
         self.scarecrows = {}       # 교점 (ci, cj) -> 허수아비 물건 id (data/items.json "scarecrow")
         self.fences = {}           # 변 ("h"|"v", i, j) -> "fence" | "fence_gate" (처음 울타리는 farm.json "fence")
@@ -161,12 +171,10 @@ class Farm:
             return False, "남의 땅이다... 마을 공인중개사에게 사야겠다."
         if tile.state == WILD_TREE:
             return False, "큰 나무다... 지금은 벨 방법이 없다."
-        if tile.state == PLANTED and tile.crop is not None:
+        if tile.state == PLANTED and tile.crop is not None:     # 물 상태는 글자로 알려 주지 않는다(논 모습으로)
             info = f"(벼 {STAGES[tile.crop.stage]}, 일조량 {tile.sunlight:.0%})"
-            if tile.watered:
-                return False, f"물은 충분하다. 자고 나면 다시 줘야지. {info}"
             if tool != "watering_can":
-                return False, f"땅이 말라 있다... 물뿌리개가 필요할 것 같다... {info}"
+                return False, f"벼가 자라고 있다... 논 물을 잘 살펴보자. {info}"
             if self.inventory is not None and self.inventory.count(tool) < 1:
                 return False, "물뿌리개가 없다... 마을 고물상에 가 봐야겠다."
             if self.tired:
@@ -195,7 +203,7 @@ class Farm:
             return False, text, False
         if tile.state == PLANTED:                            # 물 주기 (check에서 물뿌리개·시간 확인)
             self.spend(self.work_cost(WATER_MIN))
-            tile.watered = True
+            tile.moist = min(WET, tile.moist + 1)            # 물을 줄 때마다 한 칸 (과다가 끝)
             return True, f"물 주기 완료! 지금 {self.now()}", True
         _, nxt, cost, verb, hits = ACTIONS[tile.state]
         self.spend(self.work_cost(cost))
@@ -205,6 +213,8 @@ class Farm:
         msg = f"{verb} 완료! 지금 {self.now()}"
         if nxt == PLANTED and self.inventory is not None:    # 모심기는 볍씨 1개 (check에서 개수 확인)
             self.inventory.take("seed", 1)
+        if nxt == PLANTED:                                   # 갓 심은 논은 물이 부족한 상태에서 시작
+            tile.moist, tile.dry_streak = DRY, 0
         if nxt == PLANTED and "rice" in self.crops:          # 모심기: 칸마다 벼 L-시스템을 만든다
             tile.crop = RiceCrop(self.crops["rice"], seed=tile.number * 7919 + 17)
             tile.crop.plant(tile.sunlight)
@@ -453,12 +463,25 @@ class Farm:
         if self.force_events:
             rain = pest = bird = True
         changed, hit = [], {"rain": [], "pest": [], "bird": [], "beast": []}
-        self.dry_tiles = 0                                   # 물을 안 줘서 이번 달 자라지 않은 칸 수
+        self.water_result = {"dry": 0, "wet": 0, "dead": 0}  # 이번 달 물 때문에 못 자란 칸, 죽은 칸
+        self.last_rain = rain
         for t in self.tiles:
-            if t.state == PLANTED and t.crop is not None and not t.watered:
-                self.dry_tiles += 1
+            if t.state == PLANTED and t.crop is not None and t.moist != OK:
+                if t.moist == WET:                           # 과다: 성장만 멈춘다
+                    t.dry_streak = 0
+                    self.water_result["wet"] += 1
+                    continue
+                t.dry_streak += 1                            # 부족: 잎이 시들고, 두 달 연속이면 말라 죽는다
+                if t.dry_streak >= 2:
+                    t.state, t.crop, t.dry_streak = TILLED, None, 0
+                    self.water_result["dead"] += 1
+                else:
+                    t.crop.wilt(p.get("wiltRate", 0.35))
+                    self.water_result["dry"] += 1
+                changed.append(t)
                 continue
             if t.state == PLANTED and t.crop is not None:
+                t.dry_streak = 0
                 sick = t.crop.counts()["sick"]
                 t.crop.guarded = self.guarded(t)
                 beast = not t.fenced                        # 울타리 밖: 짐승이 늘(100%) 와서 뜯어 먹는다
@@ -476,17 +499,25 @@ class Farm:
                     t.state = RIPE
                 changed.append(t)
         if self.force_events and changed:                    # 시험용: 이삭이 없는 달에도 참새 연출을 본다
-            hit["bird"] = hit["bird"] or [t.number for t in changed]
+            hit["bird"] = hit["bird"] or [t.number for t in changed if t.crop is not None]
         self.events = sorted(({"day": rng.randint(*self.EVENT_DAYS[k]), "kind": k, "tiles": v}
                               for k, v in hit.items() if v), key=lambda e: e["day"])
         return changed
 
-    def dry_out(self):
-        """자고 일어남: 물이 마른다(스프링클러는 추후). 물이 말라 모습이 바뀐 칸 목록을 돌려준다."""
-        dried = [t for t in self.tiles if t.watered]
-        for t in dried:
-            t.watered = False
-        return dried
+    def new_moisture(self):
+        """자고 일어남: 모 심은 논마다 이번 달 물 상태를 무작위로 정한다(폭우가 온 달 뒤엔 물이 많은 쪽으로).
+        모습이 바뀐 칸 목록을 돌려준다."""
+        rng = random.Random(5000 + self.months)
+        odds = MOIST_ODDS_RAIN if getattr(self, "last_rain", False) else MOIST_ODDS
+        out = []
+        for t in self.tiles:
+            if t.state == PLANTED and t.crop is not None:
+                u, m = rng.random(), DRY
+                if u >= odds[0]:
+                    m = OK if u < odds[0] + odds[1] else WET
+                t.moist = m
+                out.append(t)
+        return out
 
     def count(self, state):
         return sum(t.state == state for t in self.tiles)

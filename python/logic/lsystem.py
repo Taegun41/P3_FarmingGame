@@ -180,6 +180,15 @@ class RiceCrop:
             rate *= self.cfg["prob"].get("scarecrowFactor", 0.2)
         self._eat(rate)
 
+    def wilt(self, rate):                     # P3 물 부족: 확률 규칙 L -> l, R -> r (병든 잎 기호로 시든다)
+        for st in self.stems():
+            rng = st.rng
+            for k in list(st.sys.rules):
+                st.sys.set(k, k)              # 다른 기호는 그대로 (자라지 않고 잎만 시든다)
+            st.sys.set("L", lambda rng=rng: "l" if rng.random() < rate else "L")
+            st.sys.set("R", lambda rng=rng: "r" if rng.random() < rate else "R")
+            st.sys.iterate()
+
     def _eat(self, rate):                     # 이삭만 다시 쓰는 확률 규칙 P -> E (참새, 짐승이 같이 씀)
         before = count("".join(st.string for st in self.stems()), "P")
         for st in self.stems():

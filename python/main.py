@@ -577,7 +577,7 @@ class Game:
     CHAPTER = 5.6           # s per 10 days (Space: 8x)
     UNITS = 4.0             # animation days per 10 days (rain and animals are timed in these units)
     GROW_FROM = 0.6         # this month's new rice mesh starts at this size and reaches 1
-    SKY_VIEW = (48, 46)     # camera pitch (deg) and distance (m) over the paddies
+    SKY_VIEW = (34, 26)     # camera pitch (deg) and distance (m) over the paddies (lower and closer)
 
     def occluders(self):
         """What can shade a tile: everything except the rice itself, the ground and the moving actors."""

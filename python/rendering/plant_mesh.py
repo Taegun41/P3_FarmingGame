@@ -280,21 +280,33 @@ class CropModel(PlaneModel):
                            "cutoff": 0.0, "double": True}]
 
 
+class _Arrays:
+    """이미 만든 배열을 MeshBuilder처럼 finish()로 돌려준다 (CropModel에 넘기려고)."""
+
+    def __init__(self, pos, nrm, uv, idx):
+        self.arrays = (pos, nrm, uv, idx)
+
+    def finish(self):
+        return self.arrays
+
+
 def build_crop_model(crop, tile_size):
-    """RiceCrop(logic) -> CropModel. 좌표는 칸 가운데 기준(인스턴스 위치 = 칸 가운데)."""
+    """RiceCrop(logic) -> CropModel. 좌표는 칸 가운데 기준(인스턴스 위치 = 칸 가운데).
+    P3: 보이는 포기 수(shape "visualHills" x visualHills)를 논리 포기 수(hills x hills)보다 많게 할 수 있다.
+    포기 메시는 논리 포기마다 한 번만 거북이로 만들고, 보이는 자리마다 돌리고 옮긴 복사본을 붙인다.
+    수확량(L-시스템 문자열)과 계산량은 그대로, 논만 빽빽하게 보인다."""
     shape, vis = crop.cfg["shape"], crop.vis()
     cond = crop.cond()
     n = crop.cfg.get("hills", 3)
+    nv = shape.get("visualHills", n)
     pal = palette(shape, vis["ripe"])
-    mb = MeshBuilder(pal.shape[1])
     T = shape["tillers"]
+    parts = []                                               # 논리 포기마다 (pos, nrm, uv, idx), 포기 중심이 원점
     for h in crop.hills:
         stems = h["stems"]
         if vis["nodes"] <= 0 or not stems:
             continue
-        gap = tile_size / n
-        hx = (h["i"] - (n - 1) / 2) * gap + h["jitter"][0] * gap * 0.12
-        hz = (h["j"] - (n - 1) / 2) * gap + h["jitter"][1] * gap * 0.12
+        mb = MeshBuilder(pal.shape[1])
         shown = 1 + vis["tillers"] * (len(stems) - 1)        # 지금 보이는 줄기 수 (P2 drawHill)
         for k, st in enumerate(stems):
             tiller_scale = clamp01(shown - k)
@@ -304,9 +316,34 @@ def build_crop_model(crop, tile_size):
             az = 2 * math.pi * k / T["max"] + (rng.random() - 0.5) * 0.6
             tilt = in_range(T["tilt"], rng.random())
             r0 = T["baseGap"] * shape["scale"] * 2
-            base = (hx + math.cos(az) * r0, 0.0, hz + math.sin(az) * r0)
+            base = (math.cos(az) * r0, 0.0, math.sin(az) * r0)
             look = {"tiller_scale": tiller_scale, "seg_scale": cond["seg_scale"], "odd": k % 2 == 1,
                     "lodged": "X" in st.string}
             read(Turtle(mb, shape, base, az, tilt, rng, look, vis), st.string)
+        part = mb.finish()
+        if len(part[0]):
+            parts.append(part)
+    if not parts:
+        return CropModel(MeshBuilder(pal.shape[1]), ("rgba", f"rice_palette_{round(vis['ripe'] * 10)}", pal))
+    gap = tile_size / nv
+    rng = random.Random(crop.seed * 31 + 7)
+    P, N, U, I, off = [], [], [], [], 0
+    for a in range(nv):
+        for b2 in range(nv):
+            k = a * nv + b2
+            pos, nrm, uv, idx = parts[k % len(parts)]
+            th = (k // len(parts)) * 2.1 + rng.uniform(-0.6, 0.6)   # 같은 포기가 또 나오면 다른 방향으로
+            c, s_ = math.cos(th), math.sin(th)
+            R = np.array([[c, 0, -s_], [0, 1, 0], [s_, 0, c]], np.float32)
+            hx = (a - (nv - 1) / 2) * gap + rng.uniform(-0.12, 0.12) * gap
+            hz = (b2 - (nv - 1) / 2) * gap + rng.uniform(-0.12, 0.12) * gap
+            P.append(pos @ R.T + np.float32([hx, 0.0, hz]))
+            N.append(nrm @ R.T)
+            U.append(uv)
+            I.append(idx + off)
+            off += len(pos)
+    arrays = (np.vstack(P).astype(np.float32), np.vstack(N).astype(np.float32), np.vstack(U).astype(np.float32),
+              np.concatenate(I).astype(np.uint32))
+    mb = _Arrays(*arrays)
     key = f"rice_palette_{round(vis['ripe'] * 10)}"
     return CropModel(mb, ("rgba", key, pal))

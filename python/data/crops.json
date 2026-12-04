@@ -9,14 +9,15 @@
       "beastRate": 0.6
     },
     "hills": 3,
+    "_visual": "visualHills: 논에 보이는 포기 줄 수 (논리 포기 hills x hills를 돌려 복사해 빽빽하게, 수확량은 그대로)",
     "shape": {
-      "scale": 0.0045,
+      "scale": 0.0052, "visualHills": 4,
       "widthBoost": 2.5,
       "tillers":  { "max": 6, "tilt": [0.10, 0.40], "baseGap": 1.6 },
       "stem":     { "segLen": 34, "randRange": [0.85, 1.15], "width": 2.6, "taper": 0.25, "minWidth": 0.8,
                     "baseGravity": 0.015, "gravity": 0.02, "upperBend": 0.6, "outward": 0.01, "lodgeBend": 0.35,
                     "color": [95, 150, 55], "colorRipe": [175, 160, 80], "ripeMix": 0.6, "oddShade": 0.85 },
-      "leaf":     { "length": 80, "randRange": [0.7, 1.1], "width": 2.4, "endWidth": 0.6, "startAngle": 0.3,
+      "leaf":     { "length": 80, "randRange": [0.7, 1.1], "width": 2.8, "endWidth": 0.6, "startAngle": 0.3,
                     "gravity": 0.07, "outAngle": 0.015, "maxNode": 3, "chance": 0.75,
                     "color": [90, 140, 50], "colorRipe": [130, 150, 70], "ripeMix": 0.4,
                     "sickColor": [185, 160, 70], "sickMix": 0.85, "sickDroop": 0.12 },

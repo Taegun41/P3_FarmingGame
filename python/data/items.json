@@ -1,5 +1,5 @@
 {
-  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6). icon: assets/ui 아래 아이콘 그림(없으면 이름 글자로). held: 손에 들었을 때 모양(rendering/held.py). 도구·허수아비는 모델의 자루 방향(axis)·날 방향(blade)·쥐는 점(grip)·월드 길이, 볍씨는 아이콘 판(card).",
+  "_comment": "물건: 이름, 단위, 팔 때 값(sell), 살 때 값(buy). 도구 값은 밸런스 단계에서 정할 때까지 0원. start = 처음 가진 것. scarecrow: 칸 네 개가 만나는 교점에 세우는 허수아비(model, 높이 m, radius = 교점에서 칸 수: 1 -> 2x2, 2 -> 4x4, 3 -> 6x6). icon: assets/ui 아래 아이콘 그림(없으면 이름 글자로). held: 손에 들었을 때 모양(rendering/held.py). 도구·허수아비는 모델의 자루 방향(axis)·날 방향(blade)·쥐는 점(grip)·월드 길이, 볍씨는 아이콘 판(card). fish: 낚시로 잡는 물고기(chance 확률 가중치, speed·dart 미니게임 난이도, size 낚아 올릴 때 크기 m, tint 모델·아이콘 색, night면 18시~6시에만).",
   "start": {
     "seed": 0,
     "rice": 0
@@ -9,6 +9,92 @@
       "name": "벼",
       "unit": "개",
       "sell": 500
+    },
+    "fish_minnow": {
+      "name": "피라미",
+      "unit": "마리",
+      "sell": 300,
+      "icon": "icons/models/fish_minnow.png",
+      "fish": {
+        "chance": 0.35,
+        "speed": 0.25,
+        "dart": 1.2,
+        "size": 0.32,
+        "tint": [
+          0.85,
+          0.92,
+          1.0
+        ]
+      }
+    },
+    "fish_crucian": {
+      "name": "붕어",
+      "unit": "마리",
+      "sell": 600,
+      "icon": "icons/models/fish_crucian.png",
+      "fish": {
+        "chance": 0.4,
+        "speed": 0.35,
+        "dart": 1.0,
+        "size": 0.45,
+        "tint": [
+          0.75,
+          0.8,
+          0.7
+        ]
+      }
+    },
+    "fish_carp": {
+      "name": "잉어",
+      "unit": "마리",
+      "sell": 1500,
+      "icon": "icons/models/fish_carp.png",
+      "fish": {
+        "chance": 0.2,
+        "speed": 0.6,
+        "dart": 0.7,
+        "size": 0.6,
+        "tint": [
+          1.25,
+          0.85,
+          0.35
+        ]
+      }
+    },
+    "fish_catfish": {
+      "name": "메기",
+      "unit": "마리",
+      "sell": 2500,
+      "icon": "icons/models/fish_catfish.png",
+      "fish": {
+        "chance": 0.25,
+        "speed": 0.75,
+        "dart": 0.6,
+        "size": 0.85,
+        "tint": [
+          0.45,
+          0.42,
+          0.38
+        ],
+        "night": true
+      }
+    },
+    "fish_golden": {
+      "name": "황금 잉어",
+      "unit": "마리",
+      "sell": 10000,
+      "icon": "icons/models/fish_golden.png",
+      "fish": {
+        "chance": 0.04,
+        "speed": 0.95,
+        "dart": 0.45,
+        "size": 0.65,
+        "tint": [
+          1.7,
+          1.35,
+          0.25
+        ]
+      }
     },
     "seed": {
       "name": "볍씨",
@@ -127,6 +213,32 @@
           -0.4
         ],
         "length": 0.5
+      }
+    },
+    "fishing_rod": {
+      "name": "낚싯대",
+      "unit": "개",
+      "buy": 0,
+      "tool": true,
+      "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool4.png",
+      "held": {
+        "model": "tools/fishing_rod.glb",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "blade": [
+          0,
+          0,
+          1
+        ],
+        "grip": [
+          0,
+          0.1,
+          0
+        ],
+        "length": 1.6
       }
     },
     "scarecrow_1": {

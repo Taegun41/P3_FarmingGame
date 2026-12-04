@@ -35,6 +35,11 @@ def lines(shop, items, inv, eco):
             it = items[e["item"]]
             n = inv.count(e["item"])
             out.append((f"{it['name']} 전부 팔기   {n}{it['unit']} x {it['sell']:,}원 = {n * it['sell']:,}원", n > 0))
+        elif k == "sell_fish":                   # P3: every fish the player has, at once
+            fish = [(key, inv.count(key)) for key, v in items.items() if "fish" in v and inv.count(key) > 0]
+            n = sum(c for _, c in fish)
+            gain = sum(c * items[key]["sell"] for key, c in fish)
+            out.append((f"물고기 전부 팔기   {n}마리 = {gain:,}원", n > 0))
         elif k == "repay":
             a = e.get("amount")
             text = f"빚 {a:,}원 갚기" if a else "가진 돈으로 빚 최대한 갚기"
@@ -67,6 +72,13 @@ def choose(shop, idx, items, inv, eco):
         it = items[e["item"]]
         n, gain = eco.sell_all(inv, items, e["item"])
         return (f"{it['name']} {eul(str(n) + it['unit'])} 팔아 {gain:,}원을 받았어요" if n else f"팔 {iga(it['name'])} 없어요"), None
+    if k == "sell_fish":
+        n = gain = 0
+        for key, v in items.items():
+            if "fish" in v and inv.count(key) > 0:
+                c, g = eco.sell_all(inv, items, key)
+                n, gain = n + c, gain + g
+        return (f"물고기 {n}마리를 팔아 {gain:,}원을 받았어요" if n else "팔 물고기가 없어요"), None
     if k == "repay":
         pay = eco.repay(e.get("amount"))
         if pay:

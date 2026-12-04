@@ -15,7 +15,7 @@ def tex_of(mat):
     else: return None
     return np.asarray(img.convert('RGBA').resize((256, 256)), np.float32) / 255
 
-def render(m, size=128, yaw=35, pitch=28):
+def render(m, size=128, yaw=35, pitch=28, tint=(1.0, 1.0, 1.0)):
     W = m.world_matrices(m.rest_pose())
     tris = []
     for ni, nd in enumerate(m.nodes):
@@ -34,7 +34,7 @@ def render(m, size=128, yaw=35, pitch=28):
     img = np.zeros((size, size, 4), np.float32); zb = np.full((size, size), -1e9)
     L = np.array([0.5, 0.8, 0.6]); L /= np.linalg.norm(L)
     for (P, pr, mat), Q in zip(tris, V):
-        t = tex_of(mat); col = np.array(mat['color'][:3]) ** (1 / 2.2)
+        t = tex_of(mat); col = np.array(mat['color'][:3]) ** (1 / 2.2) * np.array(tint)
         for ia, ib, ic in pr.indices.reshape(-1, 3):
             q = Q[[ia, ib, ic]]; u = size / 2 + q[:, 0] * s; v = size / 2 - q[:, 1] * s
             x0, x1 = int(max(0, u.min())), int(min(size - 1, u.max()) + 1); y0, y1 = int(max(0, v.min())), int(min(size - 1, v.max()) + 1)
@@ -76,10 +76,15 @@ jobs = [('fence', gltf.Model(M + 'nature-kit/fence_planks.glb'), 35),
         ('fence_gate', gltf.Model(M + 'nature-kit/fence_gate.glb'), 20),
         ('scarecrow_1', gltf.Model(M + 'scarecrow/scarecrow_typeB.glb'), 200),
         ('scarecrow_2', gltf.Model(M + 'scarecrow/scarecrow_typeA.glb'), 200),
-        ('scarecrow_3', gltf.Model(M + 'scarecrow/scarecrow_typeC.glb'), 160)]
+        ('scarecrow_3', gltf.Model(M + 'scarecrow/scarecrow_typeC.glb'), 160),
+]
+import json                                                       # 물고기: items.json "fish"의 tint 색으로
+_items = json.load(open('data/items.json', encoding='utf-8'))['items']
+jobs += [(k, gltf.Model(M + 'cube-pets/animal-fish.glb'), 70, tuple(v['fish']['tint']))
+         for k, v in _items.items() if 'fish' in v]
 import os
 OUT = '../assets/ui/icons/models/'
 os.makedirs(OUT, exist_ok=True)
-for name, m, yaw in jobs:
-    icon32(render(m, yaw=yaw)).save(OUT + f'{name}.png')
+for name, m, yaw, *tint in jobs:
+    icon32(render(m, yaw=yaw, tint=tint[0] if tint else (1.0, 1.0, 1.0))).save(OUT + f'{name}.png')
 print('ok')

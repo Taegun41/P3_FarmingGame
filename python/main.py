@@ -11,7 +11,9 @@ Controls
   Esc            quit
 """
 import json
+import copy
 import math
+import random
 import os
 import subprocess
 import time
@@ -21,7 +23,7 @@ OpenGL.ERROR_CHECKING = False   # PyOpenGL checks glGetError after every call; o
                                 # Turn it back on (True) while debugging a GL error.
 import numpy as np
 import pygame
-from OpenGL.GL import GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
+from OpenGL.GL import GL_LINES, GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
 
 from actors import Dog, Player, heading_of
 from camera import FollowCamera
@@ -32,6 +34,7 @@ from renderer import Renderer
 from scene import Instance, Scene, SphereModel, load_model
 from sound import Sound
 from logic.farm import TIRED, Farm
+from logic.fishing import ZONE, ReelGame, pick_fish
 from logic.economy import Economy
 from logic.inventory import Inventory
 from logic import shop as shoplib
@@ -50,7 +53,7 @@ from rendering.rain import Rain
 from rendering.intro import Intro
 from rendering.npcs import Npc
 from rendering.held import HeldItem
-from rendering.water import make_lake
+from rendering.water import WATER_Y, lake_shape, make_lake
 from rendering.village import build_house, build_plaza, house_box, ring_spot
 
 W, H = 1280, 720
@@ -188,6 +191,13 @@ class Game:
             self.farm.items = self.items["items"]        # P3: scarecrow ranges
         self.held = HeldItem(self.player.inst, self.renderer, UI_DIR, self.cam)   # P3: item in the right hand
         self.fence_insts = {}                    # P3: edge -> (Instance, colliders), follows farm.fences
+        self.lake = None                         # P3: (center, angles, shore radii) for fishing
+        self.fishing, self.fish_spot = None, None   # P3: fishing state, where a cast would land
+        self.bobber = Instance(SphereModel(0.09, (0.9, 0.15, 0.1)))
+        self.fish_inst = Instance(load_model("cube-pets/animal-fish.glb"), (0, -10, 0), 0.0, 0.5)
+        self.fish_models = {}                    # P3: fish key -> tinted Instance
+        self.renderer.upload(self.bobber.model)
+        self.renderer.upload(self.fish_inst.model)
         self.target_edge = None
         self.scare_insts = {}                    # corner -> (Instance, collider)
         self.target_corner = None
@@ -199,6 +209,7 @@ class Game:
             self.sync_fences()                                   # P3: the starting fence is fence pieces too
             if "lake" in fc:                                     # P3: round lake, water shader, shore props
                 lake, cols, props = make_lake(fc["lake"], scene)
+                self.lake = lake_shape(fc["lake"])
                 extra += lake + build_batches(props, (0.0, 0.0), 1, "lakeside")   # props: one static batch
                 scene.colliders += cols
         # P3: a dense forest belt along an area's edge, so the walkable limit is something you can see
@@ -453,6 +464,9 @@ class Game:
         if self.dialog is not None:              # E: next line
             self.advance_dialog()
             return
+        if self.fishing is not None:             # P3: strike or reel in
+            self.fishing_press()
+            return
         if self.riding:                          # P3: E while riding = get off
             self.ride(False)
             return
@@ -474,6 +488,8 @@ class Game:
                 self.sync_scarecrows()
                 self.sound.play("tool_seed", self.player.pos)
             self.say(msg)
+        elif self.fish_spot is not None:         # P3: holding the rod at the lake: cast
+            self.start_fishing(self.fish_spot)
         elif self.target_edge is not None:       # P3: holding a fence: put it up on the edge or pull it out
             ok, msg = self.farm.place_or_take_fence(self.target_edge, self.held_key())
             if ok:
@@ -789,6 +805,218 @@ class Game:
             p.emote = self.SWING_TIME
         self.walk_target = None
 
+    # -- fishing (P3): hold the rod at the lake, E to cast -> wait -> bite (E) -> reel minigame -> the fish flies out --
+    CAST_DIST, CAST_TIME, BITE_TIME, REEL_TIME = 5.0, 0.7, 1.2, 1.0
+    FISH_MIN = 15                                # minutes of work per cast
+
+    def lake_r(self, x, z):
+        """Distance from the lake center and the shore radius in that direction (None without a lake)."""
+        if self.lake is None:
+            return None
+        (cx, cz), ang, r = self.lake
+        a = math.atan2(z - cz, x - cx) % (2 * math.pi)
+        f = a / (2 * math.pi) * len(ang)
+        i = int(f) % len(ang)
+        rr = r[i] + (r[(i + 1) % len(ang)] - r[i]) * (f - int(f))
+        return math.hypot(x - cx, z - cz), rr
+
+    def fish_target(self):
+        """Where the bobber would land if the player cast now, or None (not at the lake / not facing it)."""
+        if self.held_key() != "fishing_rod" or self.lake is None or self.area not in (None, "farm"):
+            return None
+        p, h = self.player.pos, self.player.inst.heading
+        here = self.lake_r(p[0], p[2])
+        if here is None or here[0] > here[1] + 3.5:       # not near the shore
+            return None
+        tx, tz = p[0] + math.sin(h) * self.CAST_DIST, p[2] + math.cos(h) * self.CAST_DIST
+        d, rr = self.lake_r(tx, tz)
+        return np.array([tx, WATER_Y, tz]) if d < rr - 1.2 else None
+
+    def rod_tip(self):
+        held = self.held.instance("fishing_rod", self.items["items"]["fishing_rod"]["held"])
+        if held is None:
+            return self.player.pos + (0, 1.6, 0)
+        return (held.matrix() @ np.array([0.0, 1.8, 0.0, 1.0]))[:3]
+
+    def start_fishing(self, target):
+        if self.farm.tired:
+            self.say(TIRED)
+            return
+        self.farm.spend(self.farm.work_cost(self.FISH_MIN))
+        p = self.player
+        p.inst.heading = heading_of(target - p.pos)
+        p.look_at = None
+        if p.anim.has("attack-melee-right"):
+            p.anim.play("attack-melee-right", fade=0.05, loop=False, restart=True)
+        p.emote = 1e9                                     # stand still and keep the pose while fishing
+        self.walk_target = None
+        self.fishing = {"phase": "cast", "t": 0.0, "target": target, "start": self.rod_tip(),
+                        "wait": random.uniform(1.5, 4.0), "game": None, "fish": None}
+        self.sound.play("tool_seed", p.pos)
+
+    def stop_fishing(self, msg=None):
+        self.fishing = None
+        self.player.emote = 0.0
+        if msg:
+            self.say(msg)
+
+    def fishing_press(self):
+        """E while fishing: strike when it bites, otherwise reel in empty."""
+        f = self.fishing
+        if f["phase"] == "bite":
+            key, info = pick_fish(self.items["items"], random, self.farm.minute / 60)
+            f.update(phase="game", t=0.0, fish=key, game=ReelGame(info))
+            if self.player.anim.has("holding-right"):
+                self.player.anim.play("holding-right", fade=0.1)
+            self.sound.play("select")
+        elif f["phase"] in ("cast", "wait"):
+            self.stop_fishing("낚싯줄을 감았다.")
+
+    def update_fishing(self, dt):
+        f = self.fishing
+        if f is None:
+            return
+        f["t"] += dt
+        ph = f["phase"]
+        if ph == "cast" and f["t"] >= self.CAST_TIME:
+            f["phase"], f["t"] = "wait", 0.0
+            self.sound.play("tool_water", tuple(f["target"]))
+            if self.player.anim.has("holding-right"):
+                self.player.anim.play("holding-right", fade=0.2)
+        elif ph == "wait" and f["t"] >= f["wait"]:
+            f["phase"], f["t"] = "bite", 0.0            # no text: a "!" pops up over the rod (draw_bite_mark)
+            self.sound.play("select")
+        elif ph == "bite" and f["t"] >= self.BITE_TIME:
+            self.stop_fishing("놓쳤다... 너무 늦었다.")
+        elif ph == "game":
+            keys = pygame.key.get_pressed()
+            pressed = bool(keys[pygame.K_SPACE]) or bool(pygame.mouse.get_pressed()[0])
+            g = f["game"]
+            g.update(dt, pressed)
+            if g.done == "escape":
+                self.stop_fishing("물고기가 도망갔다...")
+            elif g.done == "catch":
+                f["phase"], f["t"] = "reel", 0.0
+                if self.player.anim.has("pick-up"):
+                    self.player.anim.play("pick-up", fade=0.05, loop=False, restart=True)
+        elif ph == "reel" and f["t"] >= self.REEL_TIME:
+            key = f["fish"]
+            self.inventory.add(key, 1)
+            self.sound.play("select")
+            it = self.items["items"][key]
+            self.stop_fishing(f"{shoplib.eul(it['name'])} 낚았다! (농협에서 {it['sell']:,}원)")
+
+    def bobber_pos(self):
+        """Bobber: flies from the rod tip to the target (parabola), bobs while waiting, dips on a bite,
+        then is pulled back to the rod with the fish."""
+        f = self.fishing
+        tgt = f["target"]
+        if f["phase"] == "cast":
+            u = min(1.0, f["t"] / self.CAST_TIME)
+            p = f["start"] + (tgt - f["start"]) * u
+            p[1] += 2.5 * 4 * u * (1 - u)
+            return p
+        if f["phase"] == "reel":
+            u = min(1.0, f["t"] / self.REEL_TIME)
+            return tgt + (self.rod_tip() - tgt) * u
+        dip = -0.12 if f["phase"] == "bite" and int(f["t"] * 8) % 2 == 0 else 0.0
+        if f["phase"] == "game":
+            dip = -0.08 + 0.05 * math.sin(f["t"] * 15)
+        return tgt + (0.0, 0.05 * math.sin(f["t"] * 3.0) + dip, 0.0)
+
+    def fishing_insts(self):
+        f = self.fishing
+        if f is None:
+            return []
+        b = self.bobber_pos()
+        self.bobber.pos[:] = b
+        out = [self.bobber]
+        if f["phase"] == "reel":                          # the fish jumps out in an arc toward the player
+            u = min(1.0, f["t"] / self.REEL_TIME)
+            p = f["target"] + (self.player.pos + (0, 1.0, 0) - f["target"]) * u
+            p[1] += 3.0 * 4 * u * (1 - u)
+            inst = self.fish_instance(f["fish"])
+            inst.pos[:] = p
+            inst.heading = u * 12.0                          # spinning
+            out.append(inst)
+        return out
+
+    def fish_instance(self, key):
+        """P3: the jumping fish: the cube-pets fish model tinted and sized per kind (items.json "fish")."""
+        if key not in self.fish_models:
+            info = self.items["items"][key]["fish"]
+            src = self.fish_inst.model
+            m = copy.copy(src)
+            m.materials = [dict(mt, color=np.asarray(mt["color"], np.float32) * np.array([*info["tint"], 1.0], np.float32))
+                           for mt in src.materials]
+            m.meshes = [[copy.copy(pr) for pr in prims] for prims in src.meshes]
+            for prims in m.meshes:
+                for pr in prims:
+                    pr.gpu = None                    # its own color: a separate upload (same vertices)
+            self.renderer.upload(m)
+            lo, hi = m.bounds
+            self.fish_models[key] = Instance(m, (0, -10, 0), 0.0, info["size"] / (hi[1] - lo[1]))
+        return self.fish_models[key]
+
+    def draw_fishing_line(self, view, proj):
+        f = self.fishing
+        if f is None:
+            return
+        a, b = self.rod_tip(), self.bobber_pos()
+        pts = []
+        sag = 0.0 if f["phase"] in ("game", "reel") else 0.6   # tight while reeling, hanging while waiting
+        for k in range(13):
+            u = k / 12
+            q = a + (b - a) * u
+            q[1] -= sag * 4 * u * (1 - u)
+            pts.append(q)
+        segs = [x for i in range(12) for x in (pts[i], pts[i + 1])]
+        self.renderer.draw_shapes(segs, GL_LINES, view, proj, (0.92, 0.92, 0.88), depth=True)
+        if f["phase"] in ("bite", "game"):                 # splash rings around the bobber
+            r = 0.3 + 0.25 * ((f["t"] * 2) % 1)
+            ring = [b + (math.cos(t) * r, -0.04, math.sin(t) * r) for t in np.linspace(0, 2 * math.pi, 17)]
+            self.renderer.draw_shapes([x for i in range(16) for x in (ring[i], ring[i + 1])], GL_LINES, view, proj,
+                                      (0.85, 0.95, 1.0), depth=True)
+
+    def draw_bite_mark(self, view, proj):
+        """P3: a bite = a "!" in a speech bubble popping up over the rod tip (no text message)."""
+        f = self.fishing
+        if f is None or f["phase"] != "bite":
+            return
+        s = self.world_to_screen(self.rod_tip() + (0, 0.5, 0), view, proj)
+        if s is None:
+            return
+        h = self.hud
+        pop = min(1.0, f["t"] / 0.12)                     # quick pop-in, then a small bounce
+        size = (30 + 8 * math.sin(f["t"] * 14)) * pop
+        x, y = s[0], s[1] - 10 * math.sin(min(1.0, f["t"] * 4) * math.pi)
+        self.pixel_disc(x, y, max(2, int(size * 0.75)), (1.0, 0.97, 0.88, 1), (0.3, 0.19, 0.14, 1))
+        h.text("!", x, y, max(8, int(size * 1.2)), (0.85, 0.2, 0.12, 1), center=True, middle=True, shadow=False)
+
+    def draw_fishing(self):
+        """The reel minigame: a tall bar with the fish and the green zone, and the catch gauge next to it."""
+        f = self.fishing
+        if f is None or f["phase"] != "game":
+            return
+        h, g = self.hud, f["game"]
+        bx, by, bw, bh = W - 260, H / 2 - 190, 70, 360
+        h.nine(self.UI + "Inventory_background.png", bx - 28, by - 50, bw + 110, bh + 100, 5)
+        h.text("낚시", bx - 8, by - 36, 20, self.INK, shadow=False)
+        h.rect(bx, by, bw, bh, (0.25, 0.45, 0.6, 1))                       # water column
+        zy = by + bh * (1 - g.zone_y - ZONE)
+        h.rect(bx + 3, zy, bw - 6, bh * ZONE, (0.45, 0.85, 0.35, 0.85 if g.inside() else 0.55))
+        icon = self.icon_of(f["fish"])
+        fy = by + bh * (1 - g.fish_y) - 24
+        if icon:
+            h.draw_image(icon, bx + bw / 2 - 24, fy, 1.5)
+        else:
+            h.rect(bx + bw / 2 - 10, fy + 14, 20, 20, (0.9, 0.6, 0.2, 1))
+        gx = bx + bw + 14                                                    # catch gauge
+        h.rect(gx, by, 16, bh, (0.2, 0.15, 0.12, 0.6))
+        k = g.progress
+        h.rect(gx + 2, by + bh * (1 - k) + 2, 12, bh * k - 4, (1 - k, 0.55 + 0.4 * k, 0.25, 1))
+        h.text("Space / 클릭: 올리기", bx - 8, by + bh + 14, 15, self.INK, shadow=False)
+
     def update_swing(self, dt):
         s = self.swing
         if s is None:
@@ -967,8 +1195,8 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
         if (self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None
-                or self.intro is not None or self.dialog is not None or self.land_open):
-            move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening
+                or self.intro is not None or self.dialog is not None or self.land_open or self.fishing is not None):
+            move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening, fishing
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         self.keep_in_area()                           # P3: areas are separate places
@@ -987,6 +1215,7 @@ class Game:
             self.vehicle.heading = self.player.inst.heading
         self.update_bus(dt)
         self.update_swing(dt)
+        self.update_fishing(dt)
         self.update_sleep(dt)
         if self.intro is not None:
             self.intro.update(dt)
@@ -994,6 +1223,7 @@ class Game:
         if ex and self.bus_t is None and self.sleep is None and ex[0] <= self.player.pos[0] <= ex[2] and ex[1] <= self.player.pos[2] <= ex[3]:
             self.bus_t, self.bus_moved = 0.0, False   # P3: walking to the end of the road = taking the bus
         self.target_tile = self.target_corner = self.target_edge = None
+        self.fish_spot = self.fish_target() if self.fishing is None and self.bus_t is None else None
         if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
             if self.holding_scarecrow():          # P3: a scarecrow goes on a corner, not on a tile
                 self.target_corner = self.farm.corner_target(self.player.pos, self.player.inst.heading)
@@ -1026,6 +1256,11 @@ class Game:
             self.hint = "E: 잠자기 (한 달 지나기)"
         elif self.target_corner is not None:
             self.hint = self.farm.check_corner(self.target_corner, self.held_scarecrow())[1]
+        elif self.fishing is not None:
+            self.hint = ("Space / 클릭을 눌러 초록 칸으로 물고기를 잡아라" if self.fishing["phase"] == "game"
+                         else "" if self.fishing["phase"] == "reel" else "E: 챔질 / 낚싯줄 감기")   # same before and at the bite
+        elif self.fish_spot is not None:
+            self.hint = f"E: 낚싯대 던지기 ({self.farm.work_cost(self.FISH_MIN)}분)" if not self.farm.tired else TIRED
         elif self.target_edge is not None:
             self.hint = self.farm.check_edge(self.target_edge, self.held_key())[1]
         elif self.target_tile is not None:
@@ -1057,6 +1292,7 @@ class Game:
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         farm_insts = farm_insts + [i for i, _ in self.scare_insts.values()]   # P3: scarecrows
         farm_insts = farm_insts + [v[0] for v in self.fence_insts.values()]   # P3: fences
+        farm_insts = farm_insts + self.fishing_insts()                         # P3: bobber, jumping fish
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
         if "forest" in HIDE:
             forest = {id(i) for i in getattr(self, "forest_insts", ())}
@@ -1114,6 +1350,7 @@ class Game:
             x0, z0, x1, z1 = t.bounds()
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
+        self.draw_fishing_line(view, proj)            # P3: fishing line and splash rings
         if self.sleep is not None and self.sleep["phase"] == "days":   # P3: rain streaks over the paddies
             self.rain.draw(self.renderer, view, proj, min(self.sleep["t"], self.DAYS * self.DAY) / self.DAY)
         if self.pixel_on:                             # P3: scale up with colour steps and outlines
@@ -1219,10 +1456,12 @@ class Game:
             h.rect(W / 2 - w / 2 - 12, y0 - 48, w + 24, th + 10, (0, 0, 0, 0.5))
             h.text(self.hint, W / 2, y0 - 43, 20, center=True)
         self.draw_name_tags(view, proj)
+        self.draw_bite_mark(view, proj)               # P3: "!" over the rod when a fish bites
         if self.dialog is not None:
             self.draw_dialog()
         if self.inv_open:
             self.draw_inventory()
+        self.draw_fishing()                           # P3: the reel minigame
         self.draw_drag()
         if self.shop_open:
             self.draw_shop()

@@ -130,9 +130,10 @@
       }
     },
     "scarecrow_1": {
-      "name": "허수아비(하급)",
+      "name": "허수아비 ★",
       "unit": "개",
       "buy": 0,
+      "icon": "icons/models/scarecrow_1.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeB.glb",
         "height": 2.2,
@@ -159,9 +160,10 @@
       }
     },
     "scarecrow_2": {
-      "name": "허수아비(중급)",
+      "name": "허수아비 ★★",
       "unit": "개",
       "buy": 0,
+      "icon": "icons/models/scarecrow_2.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeA.glb",
         "height": 2.6,
@@ -188,9 +190,10 @@
       }
     },
     "scarecrow_3": {
-      "name": "허수아비(상급)",
+      "name": "허수아비 ★★★",
       "unit": "개",
       "buy": 0,
+      "icon": "icons/models/scarecrow_3.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeC.glb",
         "height": 3.0,
@@ -219,12 +222,14 @@
     "fence": {
       "name": "울타리",
       "unit": "개",
-      "buy": 0
+      "buy": 0,
+      "icon": "icons/models/fence.png"
     },
     "fence_gate": {
       "name": "울타리 문",
       "unit": "개",
-      "buy": 0
+      "buy": 0,
+      "icon": "icons/models/fence_gate.png"
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "_comment": "마을 가게: 가게 id -> 품목 목록. kind: buy(물건 n개 사기, once면 하나만 가질 수 있음), sell_all(전부 팔기), repay(빚 갚기, amount 없으면 최대한), loan(추가 대출), land(땅 지도 창), soon(준비 중 표시만), sell_fish(가진 물고기 전부 팔기). 가격은 items.json.",
+  "_comment": "마을 가게: 가게 id -> 품목 목록. kind: buy(물건 n개 사기, once면 하나만 가질 수 있음), sell_all(전부 팔기), repay(빚 갚기, amount 없으면 최대한), loan(추가 대출), land(땅 지도 창), soon(준비 중 표시만), sell_fish(가진 물고기 전부 팔기), car(중고차 사기, price원). 가격은 items.json.",
   "nh":      { "title": "농협", "entries": [ { "kind": "buy", "item": "seed", "n": 10 },
                                              { "kind": "sell_all", "item": "rice" },
                                              { "kind": "sell_fish" },
@@ -17,6 +17,7 @@
                                                { "kind": "soon", "label": "비닐하우스 재료" } ] },
   "mart":    { "title": "동네 슈퍼", "entries": [ { "kind": "soon", "label": "도시락" },
                                                   { "kind": "buy", "item": "fishing_rod", "n": 1, "once": true } ] },
+  "used_car": { "title": "박씨네 중고차", "entries": [ { "kind": "car", "price": 3000000 } ] },
   "bank":    { "title": "은행", "entries": [ { "kind": "repay", "amount": 100000 },
                                              { "kind": "repay" },
                                              { "kind": "loan" } ] },

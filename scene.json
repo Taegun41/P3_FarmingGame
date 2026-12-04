@@ -2499,15 +2499,6 @@
    "rotY": 0
   },
   {
-   "model": "car-kit/suv-luxury.glb",
-   "pos": [
-    32.8,
-    0.0,
-    22.6
-   ],
-   "rotY": 0
-  },
-  {
    "model": "city-kit-suburban/building-type-g.glb",
    "pos": [
     48,

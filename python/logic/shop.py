@@ -50,13 +50,18 @@ def lines(shop, items, inv, eco):
             out.append((f"추가 대출 {amt:,}원   " + ("(가능)" if ok else "(빌린 돈의 절반 이상 갚으면 가능)"), ok))
         elif k == "land":
             out.append(("농장 땅 지도 보기 (칸을 골라 구매)", True))
+        elif k == "car":                         # P3: 박씨의 중고차 (사면 집 앞 차를 탈 수 있다)
+            if eco.has_car:
+                out.append(("중고차   (이미 내 차예요)", False))
+            else:
+                out.append((f"중고차 사기   {e['price']:,}원", eco.money >= e["price"]))
         else:
             out.append((f"{e.get('label', '?')}   (준비 중)", False))
     return out
 
 
 def choose(shop, idx, items, inv, eco):
-    """idx번 품목을 고른다. (결과 문구, 다음에 할 일) 다음에 할 일: None 또는 "land"(땅 지도 열기)."""
+    """idx번 품목을 고른다. (결과 문구, 다음에 할 일) 다음에 할 일: None, "land"(땅 지도 열기), "car"(차를 샀음)."""
     if not 0 <= idx < len(shop["entries"]):
         return None, None
     e = shop["entries"][idx]
@@ -90,4 +95,10 @@ def choose(shop, idx, items, inv, eco):
                 else "아직 추가 대출을 받을 수 없어요 (빌린 돈의 절반 이상 갚아야 해요)"), None
     if k == "land":
         return None, "land"
+    if k == "car":
+        if eco.has_car:
+            return "이미 내 차예요", None
+        ok, price = eco.buy_car(e["price"])
+        return ((f"중고차를 {price:,}원에 샀어요! 차 옆에서 E로 탈 수 있어요" if ok
+                 else f"돈이 모자라요 ({price:,}원 필요)"), "car" if ok else None)
     return f"{eun(e.get('label', ''))} 준비 중이에요", None

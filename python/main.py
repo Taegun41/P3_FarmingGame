@@ -141,8 +141,8 @@ class Game:
             scene.colliders.append(col)
             self.npc_colliders[n.id] = col
         self.dialog = None                       # P3: {"npc", "lines", "i"} while a conversation is open
-        # P3: a car at the farm bus stop. E to get in/out, much faster than walking, and T drives to the
-        # other area (village <-> farm) from anywhere; the car goes along
+        # P3: 박씨's used car in front of his house in the village: buy it from him (logic/shop.py "car"),
+        # then E to get in/out, much faster than walking, and T drives to the other area from anywhere
         self.vehicle = None
         self.riding = False
         vc = d.get("vehicle")
@@ -281,6 +281,7 @@ class Game:
         self.shown_minute = None                 # P3: the clock the sky and the HUD show, winds toward farm.minute
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
         self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
+        self.economy.has_car = DEV_ALL_ITEMS     # P3 개발 중: 박씨네 차가 처음부터 내 차 (테스트용)
         with open(os.path.join(os.path.dirname(crops_path), "loans.json"), encoding="utf-8") as f:
             self.loans = json.load(f)            # P3: settlement loans = difficulty (A easy, B normal, C hard)
         self.last_interest = 0
@@ -388,7 +389,7 @@ class Game:
 
     def near_vehicle(self):
         v = self.vehicle
-        if v is None or self.riding or self.area_of(v.pos) != self.area:
+        if v is None or self.riding or not self.economy.has_car or self.area_of(v.pos) != self.area:   # P3: bought?
             return False
         return math.hypot(self.player.pos[0] - v.pos[0], self.player.pos[2] - v.pos[2]) < 2.6
 
@@ -743,6 +744,8 @@ class Game:
         if then == "land":
             self.open_land_map()
             return
+        if then == "car":                        # P3: the used car is the player's now: close the window
+            self.shop_open = False
         if msg is None:
             return
         self.say(msg)

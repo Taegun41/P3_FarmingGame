@@ -27,8 +27,9 @@
   "player": { "model": "mini-characters/character-male-a.glb", "pos": [434, 0, 15], "rotY": -90 },
   "dog": { "model": "cube-pets/animal-dog.glb", "pos": [435.5, 0, 17], "home": [435.5, 0, 17], "wanderRadius": 3 },
   "house": { "door": [400, -25.5], "reach": 2.5 },
-  "vehicle": { "model": "car-kit/sedan.glb", "pos": [429.5, 0, 19.5], "rotY": -90, "name": "자동차",
-               "speed": [10.0, 18.0], "travelMinutes": 30 },
+  "vehicle": { "model": "car-kit/sedan.glb", "pos": [32.8, 0, 22.6], "rotY": 0, "name": "자동차",
+               "speed": [10.0, 18.0], "travelMinutes": 30,
+               "_comment": "박씨네 집 앞 중고차: 박씨에게 사야 탈 수 있다. 개발 중(DEV_ALL_ITEMS)에는 처음부터 내 차" },
   "npcs": [
     { "id": "chief", "name": "이장님", "model": "mini-characters/character-male-e.glb", "pos": [437.5, 0, 12.5], "rotY": -125,
       "role": "talk",
@@ -76,6 +77,8 @@
       "role": "shop", "shop": "realtor", "lines": ["좋은 땅 있습니다. 한번 보시죠."] },
     { "id": "mart", "name": "슈퍼 아주머니", "model": "mini-characters/character-female-e.glb", "pos": [29.5, 0, 8], "rotY": -90,
       "role": "shop", "shop": "mart", "lines": ["어서 와요. 지금은 물건이 들어오는 중이라…"] },
+    { "id": "park", "name": "박씨", "model": "mini-characters/character-male-b.glb", "pos": [35.4, 0, 21.0], "rotY": 180,
+      "role": "shop", "shop": "used_car", "lines": ["이 차? 아직 쌩쌩해. 300만 원이면 넘기지."] },
     { "id": "kim", "name": "김씨", "model": "mini-characters/character-male-c.glb", "pos": [48, 0, 21], "rotY": 180,
       "role": "talk", "lines": ["슬슬 떠나야 하는데... 트랙터를 팔까...."] }
   ],

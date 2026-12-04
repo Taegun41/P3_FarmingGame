@@ -15,6 +15,15 @@ class Economy:
         self.loan = None               # 고른 대출 정보 (loans.json 한 항목)
         self.paid_interest = 0         # 지금까지 붙은 이자 합계
         self.borrowed = 0              # 지금까지 빌린 원금 합계 (추가 대출 조건)
+        self.has_car = False           # P3: 박씨에게 중고차를 샀나 (사야 탈 수 있다)
+
+    def buy_car(self, price):
+        """중고차를 산다. (샀나, 값)"""
+        if self.has_car or self.money < price:
+            return False, price
+        self.money -= price
+        self.has_car = True
+        return True, price
 
     # -- 대출 -----------------------------------------------------------------
     def take_loan(self, loan):

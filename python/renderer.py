@@ -423,9 +423,20 @@ class Renderer:
                 glBufferData(GL_ELEMENT_ARRAY_BUFFER, pr.indices.nbytes, pr.indices, GL_STATIC_DRAW)
                 glBindVertexArray(0)
                 mat = model.materials[pr.material]
-                pr.gpu = {"vao": vao, "count": len(pr.indices), "tex": self.texture(mat["image"]),
+                pr.gpu = {"vao": vao, "bufs": (vbo, ebo), "count": len(pr.indices), "tex": self.texture(mat["image"]),
                           "color": mat["color"], "cutoff": float(mat.get("cutoff", 0.0)),
                           "double": bool(mat.get("double", False)), "water": bool(mat.get("water", False))}
+
+    def free(self, model):
+        """P3: delete a model's GPU buffers (a farm chunk batch that is rebuilt), so they do not pile up."""
+        for prims in model.meshes:
+            for pr in prims:
+                g = pr.gpu
+                if g is None:
+                    continue
+                glDeleteVertexArrays(1, [g["vao"]])
+                glDeleteBuffers(2, list(g["bufs"]))
+                pr.gpu = None
 
     def _make_shadow_map(self):
         self.shadow_tex = glGenTextures(1)

@@ -41,7 +41,7 @@ from logic import shop as shoplib
 from logic import report as reportlib
 from logic.daycycle import timelapse_hour
 from logic.turn import MONTH_DAYS, Calendar, clock_text
-from rendering.culling import cull
+from rendering.culling import boxes_of, cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_forest, fence_piece, fit
 from rendering.paddy import PaddyModel
@@ -1232,8 +1232,33 @@ class Game:
     def holding_fence(self):
         return self.held_key() in FENCES
 
+    def movers(self):
+        """P3: things in self.everything that move (their boxes are computed every frame, not cached)."""
+        if not hasattr(self, "_movers"):
+            vans = [i for i in self.scene.props if "van" in i.name]        # the bus of the opening and travel
+            self._movers = [self.player.inst, self.dog.inst, self.ball.inst] + [n.inst for n in self.npcs] + vans
+            if self.vehicle is not None:
+                self._movers.append(self.vehicle)
+        return self._movers
+
+    def static_scene(self, farm_insts):
+        """P3 (W10): what does not move in the current area, with its AABBs as two numpy arrays, made once and
+        reused until the area, a farm chunk, a fence or a scarecrow changes. Saves recomputing hundreds of
+        boxes (and the area test) every frame."""
+        fv = self.farm_view
+        key = (self.area, fv.version if fv else 0, fv.batching if fv else None, len(self.fence_insts),
+               len(self.scare_insts), self.static_ver)
+        if getattr(self, "_static_key", None) != key:
+            moving = {id(i) for i in self.movers()}
+            crops = {id(i) for i in fv.crop_inst.values()} if fv else set()
+            insts = [i for i in self.everything + farm_insts
+                     if id(i) not in moving and id(i) not in crops and self.in_area(i)]
+            self._static, self._static_boxes, self._static_key = insts, boxes_of(insts), key
+        return self._static, self._static_boxes
+
     def sync_fences(self):
         """P3: fence models and colliders follow farm.fences (logic)."""
+        self.static_ver = getattr(self, "static_ver", 0) + 1   # P3: the cached static list must be rebuilt
         for e in list(self.fence_insts):
             if self.farm.fences.get(e) != self.fence_insts[e][2]:
                 inst, cols, _ = self.fence_insts.pop(e)
@@ -1249,6 +1274,7 @@ class Game:
 
     def sync_scarecrows(self):
         """P3: scarecrow models and colliders follow farm.scarecrows (logic)."""
+        self.static_ver = getattr(self, "static_ver", 0) + 1   # P3: the cached static list must be rebuilt
         for c in list(self.scare_insts):
             if c not in self.farm.scarecrows:
                 inst, col = self.scare_insts.pop(c)
@@ -1487,11 +1513,16 @@ class Game:
             states = {f"wild_{k}" for k in hide}
             farm_insts = [i for key, insts in self.farm_view.by_tile.items()
                           if self.farm.grid[key].state not in states for i in insts]
-        farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
-        farm_insts = farm_insts + [i for i, _ in self.scare_insts.values()]   # P3: scarecrows
-        farm_insts = farm_insts + [v[0] for v in self.fence_insts.values()]   # P3: fences
-        farm_insts = farm_insts + self.fishing_insts() + self.work_insts()     # P3: bobber, fish, chips
-        visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
+        statics = farm_insts + [i for i, _ in self.scare_insts.values()]      # P3: scarecrows
+        statics = statics + [v[0] for v in self.fence_insts.values()]          # P3: fences
+        moving = self.movers() + (list(self.farm_view.crop_inst.values()) if self.farm_view else [])
+        moving = moving + self.swarm.instances() + self.fishing_insts() + self.work_insts()   # P3: animals, fish, chips
+        if hide:                                      # debug path: no cache
+            visible = [i for i in self.everything + farm_insts + moving if self.in_area(i)]
+            static, sboxes = [], None
+        else:                                         # P3 (W10): static list and boxes cached, movers every frame
+            static, sboxes = self.static_scene(statics)
+            visible = static + [i for i in moving if self.in_area(i)]
         if "forest" in HIDE:
             forest = {id(i) for i in getattr(self, "forest_insts", ())}
             visible = [i for i in visible if id(i) not in forest]
@@ -1509,10 +1540,17 @@ class Game:
         shadow = visible
         if self.culling:                              # P3 (W10): view frustum and sun-box culling
             keep = (self.scene.ground,)
-            shadow = cull(visible, self.renderer.light_view_proj(self.focus()), keep)
-            visible_main = cull(visible, proj @ view, keep)
+            dyn = visible[len(static):]               # movers: boxes this frame; statics: cached boxes
+            light = self.renderer.light_view_proj(self.focus())
+            if sboxes is not None:
+                shadow = cull(static, light, keep, sboxes) + cull(dyn, light, keep)
+                visible_main = cull(static, proj @ view, keep, sboxes) + cull(dyn, proj @ view, keep)
+            else:
+                shadow = cull(visible, light, keep)
+                visible_main = cull(visible, proj @ view, keep)
         else:
             visible_main = visible
+        shadow = [i for i in shadow if not getattr(i, "no_shadow", False)]   # P3: small plants cast no shadow
         self.counts = (len(visible_main), len(shadow), len(visible))
         if self.pixel_on:                             # P3: the main pass goes to a small framebuffer
             self.pixel.begin(self.renderer)
@@ -1613,7 +1651,9 @@ class Game:
         h.text(f"위치 ({p[0]:.1f}, {p[2]:.1f})" + (f"   발밑 {under.number}번 칸" if under else ""),
                18, H - 34, 16, (1, 1, 1, 0.9))
         main_n, shadow_n, total = self.counts
-        h.text(f"{self.fps:.0f} fps   그리기 {main_n}/{total}, 그림자 {shadow_n}   컬링 {'켬' if self.culling else '끔'} (F3)",
+        bat = "켬" if self.farm_view and self.farm_view.batching else "끔"
+        h.text(f"{self.fps:.0f} fps   그리기 {main_n}/{total}, 그림자 {shadow_n}   컬링 {'켬' if self.culling else '끔'} (F3)"
+               f"   배칭 {bat} (F10)",
                18, H - 56, 14, (1, 1, 1, 0.75))
         h.text(f"픽셀 {'켬' if self.pixel_on else '끔'} (F4)   툰 {'켬' if self.renderer.toon else '끔'} (F5)"
                f"   F2: 디버그 표시 끄기", 18, H - 76, 14, (1, 1, 1, 0.6))
@@ -2352,6 +2392,9 @@ def main():
                     game.culling = not game.culling
                 elif e.key == pygame.K_F4:                    # P3: pixel-art post-process on/off
                     game.pixel_on = not game.pixel_on
+                elif e.key == pygame.K_F10 and game.farm_view:   # P3: farm chunk batching on/off (fps comparison)
+                    game.farm_view.batching = not game.farm_view.batching
+                    game.say(f"농장 덩어리 배칭 {'켬' if game.farm_view.batching else '끔'}")
                 elif e.key == pygame.K_F5:                    # P3: toon shading on/off
                     game.renderer.toon = not game.renderer.toon
                 elif e.key == pygame.K_F6 and game.meter is not None:   # P3: measured sunlight per tile

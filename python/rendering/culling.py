@@ -16,13 +16,20 @@ def frustum_planes(m):
     return p / np.linalg.norm(p[:, :3], axis=1, keepdims=True)
 
 
-def cull(instances, m, keep=()):
-    """절두체 m 안에 걸치는 물체만 남긴다. keep의 물체(바닥 등)는 항상 남긴다."""
+def boxes_of(instances):
+    """물체들의 AABB를 (lo, hi) 배열 두 개로. P3: 움직이지 않는 물체는 한 번만 만들어 두고 다시 쓴다."""
+    if not instances:
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    boxes = [i.aabb() for i in instances]
+    return np.array([b[0] for b in boxes]), np.array([b[1] for b in boxes])
+
+
+def cull(instances, m, keep=(), boxes=None):
+    """절두체 m 안에 걸치는 물체만 남긴다. keep의 물체(바닥 등)는 항상 남긴다.
+    boxes: 미리 만든 (lo, hi) 배열 (없으면 여기서 만든다)."""
     if not instances:
         return []
-    boxes = [i.aabb() for i in instances]
-    lo = np.array([b[0] for b in boxes])
-    hi = np.array([b[1] for b in boxes])
+    lo, hi = boxes if boxes is not None else boxes_of(instances)
     outside = np.zeros(len(instances), bool)
     for plane in frustum_planes(m):
         n, d = plane[:3], plane[3]

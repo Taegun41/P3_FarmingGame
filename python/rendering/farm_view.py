@@ -2,6 +2,10 @@
 
 - 야생 칸 하나에 모델 하나(덤불, 바위, 나무 중 하나)만 둬서 물체 수를 줄인다.
 - 칸 상태가 바뀔 때만 그 칸의 인스턴스를 다시 만든다.
+- P3 최적화 (W10 균일 격자 + 절두체 컬링): 칸을 CHUNK x CHUNK 덩어리로 묶어, 덩어리마다 같은 재질끼리
+  메시 하나로 합친다(정적 배칭). 그리기 호출이 물체 수가 아니라 (덩어리 x 재질) 수가 되고, 시야 절두체
+  컬링도 덩어리 상자 하나로 그 안의 물체를 한꺼번에 판정한다. 칸이 바뀌면 그 덩어리만 다시 합친다.
+  작은 풀·꽃·자갈은 따로 합쳐 그림자 패스에서 뺀다(no_shadow). 벼는 달마다 크기가 바뀌어 따로 그린다.
 - 모델 크기는 칸 크기에 맞춰 자동으로 배율을 정한다(키트마다 원래 크기가 달라서).
 - 나무는 기둥 충돌(원)을 만든다. 울타리는 Kenney fence_simple을 둘레에 이어 붙인다.
 """
@@ -12,6 +16,7 @@ import random
 import numpy as np
 
 from physics import make_collider
+from rendering.batch import build_batches
 from rendering.paddy import PaddyModel, StakeModel
 from rendering.plant_mesh import build_crop_model
 from scene import Instance, load_model
@@ -27,6 +32,8 @@ PEBBLES = [Q + n + ".gltf" for n in ("Pebble_Round_1", "Pebble_Round_3", "Pebble
 TREES = [Q + n + ".gltf" for n in ("CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5",
                                    "Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5")]
 TREE_RADIUS = 0.4  # m, 줄기 충돌
+CHUNK = 4          # P3: 정적 배칭 덩어리 = 4 x 4칸
+NO_SHADOW = set(SMALL) | set(PEBBLES)   # P3: 그림자가 거의 안 보이는 작은 것들
 
 
 def fit(scene, rel, width):
@@ -45,6 +52,10 @@ class FarmView:
         self.colliders = []          # 나무 줄기, 바위 (처음 한 번 main.py가 scene.colliders에 더함)
         self.tile_col = {}           # (i, j) -> 그 칸의 충돌체 (바위를 깨면 빼야 해서 칸마다 기억)
         self.live = False            # 처음 이후로는 scene.colliders를 바로 고친다
+        self.batching = True         # P3 (F10): 덩어리 배칭 켜기/끄기 (fps 비교, 문제 시 끄기)
+        self.chunks = {}             # (ci, cj) -> 합친 Instance 목록
+        self.dirty = set()           # 다시 합칠 덩어리
+        self.version = 0             # 덩어리가 바뀔 때마다 1씩 (main.py의 정적 목록 캐시가 봄)
         for t in farm.tiles:
             self.refresh(t)
         self.live = True
@@ -66,10 +77,37 @@ class FarmView:
                 self.scene.colliders.append(col)
 
     def instances(self):
-        return [inst for insts in self.by_tile.values() for inst in insts]
+        if not self.batching:                              # 칸마다 따로 (예전 방식)
+            return [inst for insts in self.by_tile.values() for inst in insts]
+        if self.dirty:
+            self._rebuild()
+        crops = list(self.crop_inst.values())
+        return [b for bs in self.chunks.values() for b in bs] + crops
+
+    def _rebuild(self):
+        """바뀐 덩어리만 다시 합친다: 옛 GPU 버퍼는 지우고, 작은 것(그림자 없음)과 나머지를 따로."""
+        crops = {id(i) for i in self.crop_inst.values()}
+        for key in self.dirty:
+            for b in self.chunks.pop(key, []):
+                self.renderer.free(b.model)
+            ci, cj = key
+            insts = [inst for i in range(ci * CHUNK, ci * CHUNK + CHUNK) for j in range(cj * CHUNK, cj * CHUNK + CHUNK)
+                     for inst in self.by_tile.get((i, j), ()) if id(inst) not in crops]
+            out = []
+            for small in (False, True):
+                part = [inst for inst in insts if getattr(inst, "no_shadow", False) == small]
+                if part:
+                    for b in build_batches(part, (0, 0), 1, f"farm_{ci}_{cj}{'_s' if small else ''}"):
+                        b.no_shadow = small
+                        self.renderer.upload(b.model)
+                        out.append(b)
+            self.chunks[key] = out
+        self.dirty.clear()
+        self.version += 1
 
     def _put(self, out, rel, x, z, width, rot=0.0, y=0.0):
         inst = self.scene.make({"model": rel, "pos": [x, y, z], "rotY": rot, "scale": fit(self.scene, rel, width)})
+        inst.no_shadow = rel in NO_SHADOW                  # P3: 작은 풀·꽃·자갈은 그림자 패스에서 뺀다
         self.renderer.upload(inst.model)
         out.append(inst)
         return inst
@@ -123,6 +161,8 @@ class FarmView:
                 out.append(inst)
         # cleared: 아무것도 없음 (잔디 바닥 그대로)
         self.by_tile[(tile.i, tile.j)] = out
+        self.dirty.add((tile.i // CHUNK, tile.j // CHUNK))  # P3: 이 칸이 든 덩어리를 다시 합친다
+        self.version += 1
         self._set_collider(tile, col)
         if tile.crop is None:
             self.crop_inst.pop((tile.i, tile.j), None)

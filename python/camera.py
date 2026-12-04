@@ -61,7 +61,7 @@ class FollowCamera:
 
     def rotate(self, dx, dy):
         self.yaw -= dx * 0.005
-        self.pitch = min(1.35, max(0.05, self.pitch + dy * 0.005))
+        self.pitch = min(1.35, max(-0.35, self.pitch + dy * 0.005))   # P3: below 0 = look up at the sky
 
     def zoom(self, steps):
         self.dist = min(30.0, max(3.0, self.dist * (0.9 ** steps)))
@@ -71,11 +71,16 @@ class FollowCamera:
         k = 1.0 - math.exp(-10.0 * dt)       # smooth, frame-rate independent
         self.target += (goal - self.target) * k
 
+    MIN_EYE_Y = 0.35     # P3: the camera never goes under the ground
+
     @property
     def eye(self):
         cp = math.cos(self.pitch)
         offset = np.array([cp * math.sin(self.yaw), math.sin(self.pitch), cp * math.cos(self.yaw)])
-        return self.target + self.dist * offset
+        dist = self.dist
+        if offset[1] < 0:                    # looking up from below the target: come closer instead of sinking
+            dist = min(dist, max(0.3, (self.target[1] - self.MIN_EYE_Y) / -offset[1]))
+        return self.target + dist * offset
 
     def forward_xz(self):
         """Unit vector on the ground the camera looks along (used for WASD)."""

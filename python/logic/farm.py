@@ -9,8 +9,9 @@
 울타리 안 논(plots)은 처음부터 정리돼 있고 fenced = True (야생 동물 로직에서 안전한 칸).
 모심기는 볍씨 1개를 쓰고, 심은 논은 잘 때마다 물뿌리개로 물을 줘야 자란다(물을 안 준 칸은 그달 자라지 않고,
 자고 일어나면 물이 마른다. 스프링클러는 추후).  수확한 정상 이삭은 벼로 인벤토리에 들어간다(logic/inventory.py).
-행동마다 시간이 흐른다(행동력 대신 시계): 하루 6:00~16:00, 걸어도 아주 조금씩 흐른다(WALK_M).
-16:00이 되면 너무 피곤해서 농사일만 막히고(거래·이동은 됨), 잠들면 다시 6:00.
+행동마다 시간이 흐른다(행동력 대신 시계): 하루 6:00~22:00, 걸어도 아주 조금씩 흐른다(WALK_M).
+저녁에는 농사일이 더디다(16시부터 1.5배, 19시부터 2배 시간, work_cost). 22:00이 되면 너무 피곤해서 농사일만
+막히고(거래·이동은 됨), 잠들면 다시 6:00.
 칸 찾기는 균일 격자(W10): 칸 번호 = floor((x - 원점) / 칸 크기), O(1).
 이 모듈은 OpenGL과 pygame을 모른다.
 """
@@ -19,7 +20,7 @@ import random
 from collections import deque
 
 from logic.lsystem import RIPE_STAGE, STAGES, RiceCrop
-from logic.turn import DAY_START, WORK_END, clock_text
+from logic.turn import DAY_START, TIRED_STEPS, WORK_END, clock_text
 
 WILD_GRASS, WILD_ROCK, WILD_TREE = "wild_grass", "wild_rock", "wild_tree"
 CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
@@ -27,7 +28,7 @@ CLEARED, TILLED, PLANTED, RIPE = "cleared", "tilled", "planted", "ripe"
 TOOLS = [("sickle", "낫"), ("pickaxe", "곡괭이"), ("hoe", "괭이"), ("seed", "볍씨"),
          ("watering_can", "물뿌리개")]                 # 핫바 순서
 WATER_MIN = 15                                       # 물 주기에 드는 시간(분)
-TIRED = "너무 피곤하다... 이제 들어가서 쉬자."             # 16:00 이후 농사일을 하려 할 때
+TIRED = "너무 피곤하다... 이제 들어가서 쉬자."             # 22:00 이후 농사일을 하려 할 때
 TOOL_NAME = dict(TOOLS)
 TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
 
@@ -79,7 +80,7 @@ class Tile:
 
 
 class Farm:
-    AP_MAX = WORK_END - DAY_START      # 하루에 쓸 수 있는 분 (ap = 16:00까지 남은 분)
+    AP_MAX = WORK_END - DAY_START      # 하루에 쓸 수 있는 분 (ap = 22:00까지 남은 분)
     WALK_M = 10.0      # m, 이만큼 걸으면 1분이 흐른다 (걷기 2.2 m/s -> 약 4.5초에 1분)
     REACH = 1.6        # m, 플레이어 앞 이만큼 떨어진 점이 든 칸을 대상으로
 
@@ -170,7 +171,7 @@ class Farm:
                 return False, "물뿌리개가 없다... 마을 고물상에 가 봐야겠다."
             if self.tired:
                 return False, TIRED
-            return True, f"E: 물 주기 ({WATER_MIN}분)"
+            return True, f"E: 물 주기 ({self.work_cost(WATER_MIN)}분)"
         if tile.state not in ACTIONS:
             return False, "지금은 할 일이 없다."
         need, _, cost, verb, hits = ACTIONS[tile.state]
@@ -182,10 +183,10 @@ class Farm:
         if tool != need:                               # P3: the player's own thoughts, the tool the tile needs
             name = TOOL_NAME[need]
             return False, f"{LOOK[tile.state]} {name}{josa(name)} 필요할 것 같다..."
-        if self.tired:                                 # 16:00 전에 시작한 일은 끝낸다 (16:00에서 멈춤)
+        if self.tired:                                 # 22:00 전에 시작한 일은 끝낸다 (22:00에서 멈춤)
             return False, TIRED
         step = f" {tile.progress + 1}/{hits}번째" if hits > 1 else ""
-        return True, f"E: {verb}{step} ({cost}분)"
+        return True, f"E: {verb}{step} ({self.work_cost(cost)}분)"
 
     def act(self, tile, tool):
         """도구로 한 번 친다. (성공 여부, 메시지, 상태가 바뀌었나)를 돌려준다."""
@@ -193,11 +194,11 @@ class Farm:
         if not ok:
             return False, text, False
         if tile.state == PLANTED:                            # 물 주기 (check에서 물뿌리개·시간 확인)
-            self.spend(WATER_MIN)
+            self.spend(self.work_cost(WATER_MIN))
             tile.watered = True
             return True, f"물 주기 완료! 지금 {self.now()}", True
         _, nxt, cost, verb, hits = ACTIONS[tile.state]
-        self.spend(cost)
+        self.spend(self.work_cost(cost))
         tile.progress += 1
         if tile.progress < hits:
             return True, f"{verb} {tile.progress}/{hits}! 지금 {self.now()}", False
@@ -250,7 +251,7 @@ class Farm:
         """(할 수 있나, 안내). kind = 손에 든 허수아비 (없으면 None)."""
         if c in self.scarecrows:
             name = self.items.get(self.scarecrows[c], {}).get("name", "허수아비")
-            return True, f"E: {name} 뽑기 ({self.TAKE_MIN}분)"
+            return True, f"E: {name} 뽑기 ({self.work_cost(self.TAKE_MIN)}분)"
         if kind is None or self.inventory is None or self.inventory.count(kind) < 1:
             return False, "허수아비가 없다... 농협에서 팔던데."
         near = [self.grid.get(k) for k in self.covered(c, 1)]
@@ -260,7 +261,7 @@ class Farm:
             return False, TIRED
         name = self.items.get(kind, {}).get("name", "허수아비")
         r = self.radius(kind)
-        return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호, {self.PLACE_MIN}분)"
+        return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호, {self.work_cost(self.PLACE_MIN)}분)"
 
     def place_or_take(self, c, kind):
         """교점에 허수아비를 세우거나(없으면) 뽑는다(있으면). (성공, 문구, 세운/뽑은 물건 id)"""
@@ -270,11 +271,11 @@ class Farm:
         if c in self.scarecrows:
             k = self.scarecrows.pop(c)
             self.inventory.add(k, 1)
-            self.spend(self.TAKE_MIN)
+            self.spend(self.work_cost(self.TAKE_MIN))
             return True, f"{self.items.get(k, {}).get('name', '허수아비')}를 뽑았어요", k
         self.inventory.take(kind, 1)
         self.scarecrows[c] = kind
-        self.spend(self.PLACE_MIN)
+        self.spend(self.work_cost(self.PLACE_MIN))
         return True, f"{self.items.get(kind, {}).get('name', '허수아비')}를 세웠어요. 지금 {self.now()}", kind
 
     # -- 울타리: 칸과 칸 사이의 변에 세운다 ------------------------------------------
@@ -319,7 +320,7 @@ class Farm:
             name = self.items.get(self.fences[e], {}).get("name", "울타리")
             if self.tired:
                 return False, TIRED
-            return True, f"E: {name} 뽑기 ({self.FENCE_TAKE_MIN}분)"
+            return True, f"E: {name} 뽑기 ({self.work_cost(self.FENCE_TAKE_MIN)}분)"
         name = self.items.get(kind, {}).get("name", "울타리")
         if kind not in self.FENCES or self.inventory is None or self.inventory.count(kind) < 1:
             return False, f"{name}{josa(name)} 없다... 마을 고물상에 가 봐야겠다."
@@ -327,7 +328,7 @@ class Farm:
             return False, "여긴 내 땅이 아니라 세울 수 없다."
         if self.tired:
             return False, TIRED
-        return True, f"E: {name} 세우기 ({self.FENCE_MIN}분)"
+        return True, f"E: {name} 세우기 ({self.work_cost(self.FENCE_MIN)}분)"
 
     def place_or_take_fence(self, e, kind):
         """변에 울타리를 세우거나(없으면) 뽑는다(있으면). (성공, 문구) 그 뒤 울타리 안을 다시 정한다."""
@@ -337,12 +338,12 @@ class Farm:
         if e in self.fences:
             k = self.fences.pop(e)
             self.inventory.add(k, 1)
-            self.spend(self.FENCE_TAKE_MIN)
+            self.spend(self.work_cost(self.FENCE_TAKE_MIN))
             msg = f"{self.items.get(k, {}).get('name', '울타리')}를 뽑았어요"
         else:
             self.inventory.take(kind, 1)
             self.fences[e] = kind
-            self.spend(self.FENCE_MIN)
+            self.spend(self.work_cost(self.FENCE_MIN))
             msg = f"{self.items.get(kind, {}).get('name', '울타리')}를 세웠어요. 지금 {self.now()}"
         n = self.update_fenced()
         return True, f"{msg} (울타리 안 {n}칸)"
@@ -408,6 +409,14 @@ class Farm:
         """시간을 쓴다(농사일, 버스 등). 16:00에서 멈추므로 0 아래로는 내려가지 않는다."""
         self.ap = max(0, self.ap - minutes)
 
+    def work_cost(self, minutes):
+        """농사일에 실제로 드는 분: 저녁일수록 더디다 (TIRED_STEPS: 16시부터 1.5배, 19시부터 2배)."""
+        k = 1.0
+        for start, mult in TIRED_STEPS:
+            if self.minute >= start:
+                k = mult
+        return int(round(minutes * k))
+
     def walk(self, meters):
         """걸은 거리만큼 시간이 아주 조금씩 흐른다 (WALK_M마다 1분, 남은 거리는 모아 둔다)."""
         self.walked += meters
@@ -418,7 +427,7 @@ class Farm:
 
     @property
     def tired(self):
-        """16:00: 너무 피곤해서 농사일을 못 한다."""
+        """22:00: 너무 피곤해서 농사일을 못 한다."""
         return self.ap <= 0
 
     @property

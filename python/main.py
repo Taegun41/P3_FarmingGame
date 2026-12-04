@@ -249,7 +249,7 @@ class Game:
         self.drag = None                         # P3: item being dragged onto the hotbar
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
-        self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (16:00)
+        self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (22:00)
         self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
         self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
@@ -976,7 +976,7 @@ class Game:
             step = float(np.hypot(*(self.player.pos - before)[[0, 2]]))
             if step < 3.0:                            # P3: walking makes the clock tick a little (not teleports)
                 self.farm.walk(step)
-        if self.farm:                                 # P3: 16:00 -> the banner once, again when trying to work
+        if self.farm:                                 # P3: 22:00 -> the banner once, again when trying to work
             if self.farm.tired and not self.tired_seen and self.sleep is None:
                 self.tired_seen, self.tired_t = True, 3.5
             elif not self.farm.tired:
@@ -1004,7 +1004,7 @@ class Game:
         for n in self.npcs:
             n.update(dt)
         if self.farm and self.sleep is None and self.intro is None:   # P3: the sun follows the clock
-            self.sky.apply(7.0 + (self.farm.minute - 6 * 60) / 60 * (10.5 / 12))
+            self.sky.apply(self.farm.minute / 60)     # P3: game clock = sun clock (dark after 18:00)
         chief = next((n for n in self.npcs if n.intro and n.talks == 0), None)
         if (chief is not None and self.intro is None and self.dialog is None and self.sleep is None
                 and self.bus_t is None and self.area_of(chief.pos) == self.area):
@@ -1231,7 +1231,7 @@ class Game:
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
-        if self.tired_t > 0:                          # P3: 16:00, too tired to work
+        if self.tired_t > 0:                          # P3: 22:00, too tired to work
             a = min(1.0, self.tired_t / 0.4)
             w, th = h.text_size(TIRED, 32)
             h.nine(self.UI + "Inventory_background.png", W / 2 - w / 2 - 40, H / 2 - 120, w + 80, th + 56, 6, 3,
@@ -1286,31 +1286,37 @@ class Game:
         self.hud.nine(self.UI + "Inventory_background.png", x, y, w * k, hh * k, 6, max(1, round(3 * k)))
 
     def draw_clock(self, x, y):
-        """P3: the day as the sun on a half circle from 6:00 (left) to 18:00 (right).
-        Work stops at 16:00 (red tick): the sun stops there until the player sleeps.
+        """P3: the day as a half circle from 6:00 (left) to 22:00 (right): the sun until 18:00, then the moon.
+        Orange ticks at 16:00 and 19:00 (work gets slower), red at 22:00 (too tired, go to sleep).
         Numbers are in the 100 % layout and multiplied by HUD_K."""
         h, ink, k = self.hud, self.INK, self.HUD_K
         self.hud_panel(x, y, 196, 172)
         minute = self.farm.minute
         cx, cy, R = x + 98 * k, y + 104 * k, 68 * k
         dot, tick = max(2, round(4 * k)), max(4, round(8 * k))
-        for n in range(49):                                  # the sun's path, dusk part (after 16:00) darker
-            a = math.pi * (1 - n / 48)
-            col = (0.78, 0.58, 0.36, 1) if 6 + n / 4 <= 16 else (0.55, 0.45, 0.55, 1)
+        ang = lambda hour: math.pi * (1 - (hour - 6) / 16)  # noqa: E731
+        for n in range(65):                                  # the path: day, evening, night
+            hr = 6 + n / 4
+            a = ang(hr)
+            col = (0.78, 0.58, 0.36, 1) if hr <= 18 else (0.55, 0.45, 0.6, 1)
             h.rect(cx + R * math.cos(a) - dot / 2, cy - R * math.sin(a) - dot / 2, dot, dot, col)
-        for hr in (6, 9, 12, 15, 16, 18):                    # hour ticks, 16:00 = time to rest
-            a = math.pi * (1 - (hr - 6) / 12)
-            h.rect(cx + R * math.cos(a) - tick / 2, cy - R * math.sin(a) - tick / 2, tick, tick,
-                   self.RED_INK if hr == 16 else ink)
-        a = math.pi * (1 - (minute / 60 - 6) / 12)
+        for hr in (6, 9, 12, 15, 16, 18, 19, 22):
+            a = ang(hr)
+            col = self.RED_INK if hr == 22 else (0.85, 0.5, 0.15, 1) if hr in (16, 19) else ink
+            h.rect(cx + R * math.cos(a) - tick / 2, cy - R * math.sin(a) - tick / 2, tick, tick, col)
+        a = ang(min(minute / 60, 22))
         tired = self.farm.tired
-        self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), round(11 * k),
-                        (0.98, 0.55, 0.25, 1) if tired else (0.99, 0.82, 0.25, 1), (0.8, 0.4, 0.12, 1))
+        if minute < 18 * 60:                                 # the sun
+            self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), round(11 * k),
+                            (0.99, 0.82, 0.25, 1), (0.8, 0.4, 0.12, 1))
+        else:                                                # the moon
+            self.pixel_disc(cx + R * math.cos(a), cy - R * math.sin(a), round(10 * k),
+                            (0.97, 0.95, 0.8, 1), (0.45, 0.45, 0.6, 1))
         h.text(clock_text(minute), cx, cy + 12 * k, round(24 * k), self.RED_INK if tired else ink,
                center=True, shadow=False)
         small = max(11, round(14 * k))
         h.text("6시", cx - R, cy + 16 * k, small, ink, center=True, shadow=False)
-        h.text("18시", cx + R, cy + 16 * k, small, ink, center=True, shadow=False)
+        h.text("22시", cx + R, cy + 16 * k, small, ink, center=True, shadow=False)
 
     def draw_status(self, x, y):
         """P3: month and season, where the player is, money and debt."""

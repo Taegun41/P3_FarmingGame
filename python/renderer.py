@@ -170,6 +170,70 @@ class Program:
         glUniform1f(self.u(name), float(v))
 
 
+# P3: sky (rendering/sky.py sets the colors). One full-screen triangle drawn first, no depth:
+# each pixel's view ray -> horizon-to-zenith gradient, the sun (or the moon at night) with a glow,
+# drifting clouds from value noise, stars at night. Same fog color at the horizon and same tone map as the scene.
+SKY_VS = """
+#version 330 core
+out vec2 v_ndc;
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;   // covers the screen
+    v_ndc = p;
+    gl_Position = vec4(p, 0.9999, 1.0);
+}
+"""
+
+SKY_FS = """
+#version 330 core
+in vec2 v_ndc;
+uniform mat4 u_inv;            // inverse(proj * view)
+uniform vec3 u_eye, u_fog, u_sky, u_sun_dir, u_sun_color;
+uniform float u_time, u_night, u_cloud;
+uniform bool u_toon, u_sun_up;
+out vec4 frag;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.1) + 0.125 * noise(p * 4.3); }
+void main() {
+    vec4 far = u_inv * vec4(v_ndc, 1.0, 1.0);
+    vec3 d = normalize(far.xyz / far.w - u_eye);
+    float t = d.y;
+    vec3 zenith = u_sky * mix(0.62, 0.9, u_night);
+    vec3 c = mix(u_fog, zenith, smoothstep(0.0, 0.45, max(t, 0.0)));
+    vec3 sun = -u_sun_dir;                                   // u_sun_dir points from the sun to the ground
+    float s = max(dot(d, sun), 0.0);
+    if (u_sun_up) {                                          // the sun: disc + warm glow
+        float disc = u_toon ? step(0.9992, s) : smoothstep(0.9988, 0.9994, s);
+        c += u_sun_color * (pow(s, 48.0) * 0.35 + pow(s, 6.0) * 0.08);
+        c = mix(c, vec3(1.6, 1.45, 1.2) * (u_sun_color / max(max(u_sun_color.r, u_sun_color.g), 0.01)), disc);
+    } else {                                                 // the moon and stars
+        float disc = smoothstep(0.9993, 0.9996, s);
+        c += vec3(0.25, 0.3, 0.45) * pow(s, 64.0) * 0.4;
+        c = mix(c, vec3(0.95, 0.93, 0.85), disc);
+    }
+    if (u_night > 0.5) {                                     // stars come out as it gets dark
+        vec2 cell = floor(vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0))) * 180.0);
+        float star = step(0.996, hash(cell)) * smoothstep(0.05, 0.3, t) * (u_night - 0.5) * 2.0
+                     * step(dot(d, sun), 0.995);
+        c += vec3(star) * (0.6 + 0.4 * sin(u_time * 2.0 + hash(cell + 7.0) * 6.28));
+    }
+    if (t > 0.0) {                                           // clouds on a far plane above
+        vec2 uv = d.xz / (t + 0.12) * 0.35 + vec2(u_time * 0.006, u_time * 0.002);
+        float n = fbm(uv * 1.6);
+        float k = smoothstep(1.0 - u_cloud, 1.0 - u_cloud + 0.25, n);
+        if (u_toon) k = floor(k * 3.0 + 0.5) / 3.0;
+        vec3 lit = mix(u_fog, vec3(1.0), 0.75) * mix(1.0, 0.25, u_night) + u_sun_color * 0.08;
+        c = mix(c, lit, k * smoothstep(0.0, 0.18, t) * 0.85);
+    }
+    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);   // same tone map
+    frag = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+}
+"""
+
 # P3: water surface (rendering/water.py). Drawn last with blending, its own vertex waves and Fresnel.
 WATER_VS = """
 #version 330 core
@@ -264,6 +328,12 @@ class Renderer:
         self.main = Program(VS, FS)
         self.depth = Program(VS, DEPTH_FS)
         self.lines = Program(LINE_VS, LINE_FS)
+        try:                                        # P3: sky (if it fails, the fog color stays the background)
+            self.sky_prog = Program(SKY_VS, SKY_FS)
+        except RuntimeError as e:
+            print("sky shader:", e)
+            self.sky_prog = None
+        self.night, self.cloud, self.sun_up = 0.0, 0.45, True   # P3: rendering/sky.py sets these
         try:                                        # P3: lake surface (if it fails, the lake is drawn plain)
             self.water = Program(WATER_VS, WATER_FS)
         except RuntimeError as e:
@@ -456,7 +526,33 @@ class Renderer:
         glViewport(0, 0, *self.target_size)
         glClearColor(*self.fog, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        self._sky_pass(view, proj, eye)
         self._scene_pass(instances, view, proj, eye, self.fog_density, selected)
+
+    def _sky_pass(self, view, proj, eye):
+        """P3: the sky behind everything (one triangle, depth test and writes off)."""
+        k = self.sky_prog
+        if k is None:
+            return
+        glUseProgram(k.id)
+        k.mat4("u_inv", np.linalg.inv(np.asarray(proj, float) @ np.asarray(view, float)))
+        k.vec3("u_eye", eye)
+        k.vec3("u_fog", self.fog ** 2.2)
+        k.vec3("u_sky", self.sky)
+        k.vec3("u_sun_dir", self.sun_dir)
+        k.vec3("u_sun_color", self.sun_color)
+        k.f("u_time", time.perf_counter() % 1000.0)
+        k.f("u_night", self.night)
+        k.f("u_cloud", self.cloud)
+        k.i("u_sun_up", self.sun_up)
+        k.i("u_toon", self.toon)
+        glDisable(GL_DEPTH_TEST)
+        glDepthMask(GL_FALSE)
+        glBindVertexArray(self.line_vao)                    # no attributes: positions come from gl_VertexID
+        glDrawArrays(GL_TRIANGLES, 0, 3)
+        glBindVertexArray(0)
+        glDepthMask(GL_TRUE)
+        glEnable(GL_DEPTH_TEST)
 
     def _scene_pass(self, instances, view, proj, eye, fog_density, selected=None):
         light_vp = self.light_vp

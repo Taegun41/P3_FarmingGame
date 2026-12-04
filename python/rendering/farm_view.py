@@ -154,6 +154,7 @@ def build_forest(scene, center, half, inner=5.0, outer=7.0, spacing=4.0, keep_ou
 
 
 FENCE_REL, GATE_REL = "nature-kit/fence_planks.glb", "nature-kit/fence_gate.glb"
+GATE_OPEN = 0.7          # 문 자리 폭 / 변 길이 (원래 모델은 0.3: 4 m 변에서 1.2 m라 좁았다 -> 2.8 m)
 _gate_frame = None
 
 
@@ -161,7 +162,7 @@ def fence_piece(scene, p0, p1, kind):
     """울타리 한 조각 (Kenney nature-kit 판자 울타리, 또는 문틀)을 변 p0-p1 위에 세운다. -> (Instance, 충돌들)
     조각은 길이 방향으로만 늘여(stretch) 변 길이에 맞추므로 높이는 어디서나 같다.
     Kenney 울타리 모델은 칸 가장자리(z = -0.5)에 붙어 있어서, 울타리 선이 변 위에 오도록 그만큼 되돌린다.
-    문(fence_gate)은 문짝 노드를 뺀 문틀이라 늘 열려 있고, 가운데(폭의 30%)는 지나갈 수 있다."""
+    문(fence_gate)은 문짝을 뺀 문틀을 넓힌 것이라 늘 열려 있고, 가운데(폭의 GATE_OPEN)는 지나갈 수 있다."""
     global _gate_frame
     kit = scene.kit_scale.get(FENCE_REL.split("/")[0], 1.0)
     lo, hi = load_model(FENCE_REL).bounds
@@ -182,7 +183,7 @@ def fence_piece(scene, p0, p1, kind):
         inst = scene.make({"model": FENCE_REL, "pos": pos, "rotY": rot})
     inst.stretch = width / length
     if kind == "fence_gate":                                    # 문틀 양옆만 막는다
-        door = 0.3 * width
+        door = GATE_OPEN * width
         cols = []
         for a, b in ((-width / 2, -door / 2), (door / 2, width / 2)):
             if along_x:
@@ -196,12 +197,31 @@ def fence_piece(scene, p0, p1, kind):
 
 
 def gate_frame(rel):
-    """fence_gate에서 문짝(노드 "gate")만 뺀 모델: 늘 열려 있는 문틀. 메시(GPU 버퍼)는 원본과 같이 쓴다."""
+    """fence_gate에서 문짝(노드 "gate")을 빼고 문틀을 넓힌 모델: 늘 열려 있는 넓은 문.
+    모델 좌표(폭 1, -0.5 ~ 0.5)에서 문 자리는 |x| < 0.15, 안쪽 기둥은 0.15 ~ 0.22, 그 밖은 가로대와 바깥 기둥.
+    안쪽 기둥을 GATE_OPEN / 2 까지 밖으로 옮기고(굵기 그대로), 가로대와 바깥 기둥은 남은 폭에 눌러 담는다."""
     src = load_model(rel)
     m = copy.copy(src)
     m.nodes = [dict(n) for n in src.nodes]
     for n in m.nodes:
         if n["name"] == "gate":
             n["mesh"] = None
+    door, post, half = 0.15, 0.22, 0.5                         # 문 자리 끝, 안쪽 기둥 바깥 면, 끝
+    shift = GATE_OPEN / 2 - door                               # 안쪽 기둥을 옮기는 거리
+    m.meshes = []
+    for prims in src.meshes:
+        out = []
+        for pr in prims:
+            q = copy.copy(pr)
+            q.gpu = None                                         # 꼭짓점이 바뀌므로 GPU 버퍼를 따로 만든다
+            p = pr.position.copy()
+            a, sgn = np.abs(p[:, 0]), np.sign(p[:, 0])
+            moved_post = post + shift
+            p[:, 0] = sgn * np.where(a <= door, a * (door + shift) / door,
+                                     np.where(a <= post, a + shift,
+                                              moved_post + (a - post) * (half - moved_post) / (half - post)))
+            q.position = p
+            out.append(q)
+        m.meshes.append(out)
     m.name = "fence_gate_frame"
     return m

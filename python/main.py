@@ -836,6 +836,14 @@ class Game:
         if self.land_open:                            # P3: clicks select tiles on the realtor's map
             self.land_click(mx, my)
             return
+        if self.dialog is not None:                   # P3: a click anywhere = next line (not a walk)
+            self.advance_dialog()
+            return
+        if self.shop_open:                            # P3: click a row of the shop window to choose it
+            k = self.shop_row_at(mx, my)
+            if k is not None:
+                self.shop_key(k)
+            return
         if self.inv_open and self.inventory_click(mx, my):   # P3: clicks on the inventory grid
             return
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
@@ -1310,7 +1318,7 @@ class Game:
         line = dg["lines"][dg["i"]]
         h.text(line, x + 28, y + 44, 21)
         more = "다음" if dg["i"] + 1 < len(dg["lines"]) else "닫기"
-        h.text(f"E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 250, y + hh - 34, 16, (1, 1, 1, 0.6))
+        h.text(f"클릭 / E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 300, y + hh - 34, 16, (1, 1, 1, 0.6))
 
     # P3: inventory window = an 8 x 4 grid of slots (ElvGames pixel-art UI), click a slot to hold it
     INV_COLS, INV_ROWS, SLOT, SLOT_GAP = 8, 4, 70, 4   # slot = 20 px picture x 3.5, icons 32 px x 2
@@ -1466,6 +1474,20 @@ class Game:
             cw, _ = h.text_size(cnt, 15)
             h.text(cnt, sx + s - cw - 7, sy + s - 23, 15, (0.75, 0.2, 0.1, 1) if cnt == "0" else ink, shadow=False)
 
+    def shop_rect(self, n):
+        w, hh = 600, 120 + 40 * n
+        return (W - w) / 2, (H - hh) / 2 - 30, w, hh
+
+    def shop_row_at(self, mx, my):
+        """P3: which row of the shop window is under the mouse (None if none)."""
+        shop = self.current_shop()
+        if shop is None:
+            return None
+        n = len(shoplib.lines(shop, self.items["items"], self.inventory, self.economy))
+        x, y, w, hh = self.shop_rect(n)
+        k = int((my - (y + 64)) // 40)
+        return k if x <= mx <= x + w and 0 <= k < n and my >= y + 64 else None
+
     def draw_shop(self):
         h = self.hud
         shop = self.current_shop()
@@ -1473,15 +1495,17 @@ class Game:
             return
         rows = shoplib.lines(shop, self.items["items"], self.inventory, self.economy)
         money = self.economy.money
-        w, hh = 600, 120 + 40 * len(rows)
-        x, y = (W - w) / 2, (H - hh) / 2 - 30
+        x, y, w, hh = self.shop_rect(len(rows))
         h.rect(x, y, w, hh, self.PANEL)
         h.frame(x, y, w, hh, 3, self.GOLD)
         h.text(shop.get("title", "가게"), x + 24, y + 16, 24, self.GOLD)
         h.text(f"가진 돈 {money:,}원", x + w - 24 - h.text_size(f"가진 돈 {money:,}원", 18)[0], y + 20, 18)
+        hover = self.shop_row_at(*pygame.mouse.get_pos())
         for i, (text, ok) in enumerate(rows):
+            if i == hover:                            # P3: the row under the mouse
+                h.rect(x + 12, y + 64 + 40 * i, w - 24, 36, (1, 0.85, 0.3, 0.18 if ok else 0.08))
             h.text(f"{i + 1}   {text}", x + 24, y + 70 + 40 * i, 20, (1, 1, 1, 1) if ok else self.DIM)
-        h.text("숫자: 고르기   E / Esc: 닫기", x + 24, y + hh - 36, 16, (1, 1, 1, 0.6))
+        h.text("클릭 / 숫자: 고르기   E / Esc: 닫기", x + 24, y + hh - 36, 16, (1, 1, 1, 0.6))
 
 
 class Demo:

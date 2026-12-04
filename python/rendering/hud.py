@@ -89,7 +89,11 @@ class Hud:
             self.fonts[size] = pygame.font.Font(path, size) if path else pygame.font.SysFont(FONTS, size)
         return self.fonts[size]
 
+    # P3: Jua 폰트에 없는 글자는 그리기 직전에 바꾼다 (없으면 네모로 나온다)
+    MISSING = str.maketrans({"…": "...", "·": "/", "‘": "'", "’": "'", "“": '"', "”": '"'})
+
     def _text(self, s, size):
+        s = s.translate(self.MISSING)
         key = (s, size)
         if key not in self.cache:
             if len(self.cache) > 300:                # 바뀌는 글자가 쌓이지 않게

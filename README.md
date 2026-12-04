@@ -21,7 +21,6 @@ uv run main.py   # 게임 (farm.json = Starter Pack 마을 + 농장)
 |---|---|
 | `CG_SCENE=scene.json` | Starter Pack 원래 마을만 실행 |
 | `CG_INTRO=0` | 오프닝(버스 도착, 대출 고르기) 건너뛰기, 대출은 `CG_LOAN=A/B/C` |
-| `CG_ALL_ITEMS=1` | 시험용: 가게 물건을 전부 들고, 차도 가진 채로 시작 |
 | `CG_EVENTS=all` | 시험용: 폭우·병충해·참새가 매달 옴 |
 
 PowerShell에서는 `$env:CG_INTRO="0"; uv run main.py`처럼 씁니다.

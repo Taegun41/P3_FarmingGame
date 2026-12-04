@@ -259,10 +259,17 @@ class Farm:
         """교점 c, 반경 r이 지키는 칸 좌표 (i, j) 목록."""
         return [(i, j) for i in range(c[0] - r, c[0] + r) for j in range(c[1] - r, c[1] + r)]
 
+    def factor(self, kind):
+        """허수아비가 참새 피해 확률에 곱하는 배율 (items.json "scarecrow" "factor", 없으면 crops.json 기본값)."""
+        return self.items.get(kind, {}).get("scarecrow", {}).get("factor")
+
     def guarded(self, tile):
-        return any(tile.i in range(c[0] - self.radius(k), c[0] + self.radius(k)) and
-                   tile.j in range(c[1] - self.radius(k), c[1] + self.radius(k))
-                   for c, k in self.scarecrows.items())
+        """이 칸을 지키는 허수아비들 중 가장 센 배율 (지키는 허수아비가 없으면 None)."""
+        fs = [self.factor(k) or self.crops.get("rice", {}).get("prob", {}).get("scarecrowFactor", 0.2)
+              for c, k in self.scarecrows.items()
+              if tile.i in range(c[0] - self.radius(k), c[0] + self.radius(k)) and
+              tile.j in range(c[1] - self.radius(k), c[1] + self.radius(k))]
+        return min(fs) if fs else None
 
     def check_corner(self, c, kind):
         """(할 수 있나, 안내). kind = 손에 든 허수아비 (없으면 None)."""
@@ -278,7 +285,9 @@ class Farm:
             return False, TIRED
         name = self.items.get(kind, {}).get("name", "허수아비")
         r = self.radius(kind)
-        return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호, {self.work_cost(self.PLACE_MIN)}분)"
+        f = self.factor(kind)
+        weak = ", 약하게" if f and f > self.crops.get("rice", {}).get("prob", {}).get("scarecrowFactor", 0.2) else ""
+        return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호{weak}, {self.work_cost(self.PLACE_MIN)}분)"
 
     def place_or_take(self, c, kind):
         """교점에 허수아비를 세우거나(없으면) 뽑는다(있으면). (성공, 문구, 세운/뽑은 물건 id)"""

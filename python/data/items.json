@@ -249,7 +249,8 @@
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeB.glb",
         "height": 2.2,
-        "radius": 1
+        "radius": 1,
+        "factor": 0.5
       },
       "held": {
         "model": "scarecrow/scarecrow_typeB.glb",

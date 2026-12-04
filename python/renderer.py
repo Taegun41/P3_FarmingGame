@@ -234,8 +234,8 @@ void main() {
     vec3 v = normalize(u_eye - v_world);
     vec3 h = normalize(l + v);
     float sh = shadow_factor(n);
-    vec3 deep = vec3(0.02, 0.10, 0.16), shallow = vec3(0.10, 0.32, 0.34);   // linear colors
-    vec3 base = mix(deep, shallow, smoothstep(0.55, 1.0, v_edge));
+    vec3 deep = vec3(0.006, 0.040, 0.070), shallow = vec3(0.07, 0.24, 0.27);   // linear colors
+    vec3 base = mix(deep, shallow, smoothstep(0.72, 1.0, v_edge));        // only a thin light rim: looks deep
     float nl = max(dot(n, l), 0.0);
     float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);      // Schlick: grazing = sky
     float spec = pow(max(dot(n, h), 0.0), 160.0) * 2.0;                  // sun glints on the waves
@@ -246,14 +246,14 @@ void main() {
         spec = step(0.992, max(dot(n, h), 0.0)) * 1.2;
     }
     vec3 c = base * (mix(u_ground, u_sky, 0.7) + nl * u_sun_color * sh * 0.6);
-    c = mix(c, u_sky * 1.1, fres * 0.8);
+    c = mix(c, u_sky * 1.1, fres * 0.65);
     c += spec * u_sun_color * sh;
     float foam = smoothstep(0.88, 1.0, v_edge) * (0.55 + 0.45 * sin(u_time * 1.7 + v_world.x * 1.3 + v_world.z));
     c = mix(c, vec3(0.9), foam * 0.5);                                   // a light ring of foam at the shore
     float d = length(u_eye - v_world);
     c = mix(u_fog, c, exp(-pow(d * u_fog_density, 2.0)));
     c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
-    float alpha = mix(0.55, 0.92, smoothstep(0.0, 0.8, 1.0 - v_edge)) + fres * 0.3 + foam * 0.3;
+    float alpha = mix(0.6, 0.98, smoothstep(0.0, 0.45, 1.0 - v_edge)) + fres * 0.3 + foam * 0.3;   // the bed shows only near the shore
     frag = vec4(pow(c, vec3(1.0 / 2.2)), clamp(alpha, 0.0, 1.0));
 }
 """

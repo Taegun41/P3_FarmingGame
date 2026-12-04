@@ -43,7 +43,8 @@ from logic.daycycle import timelapse_hour
 from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import cull
 from rendering.batch import ForestWall, build_batches
-from rendering.farm_view import FarmView, build_forest, fence_piece
+from rendering.farm_view import FarmView, build_forest, fence_piece, fit
+from rendering.paddy import PaddyModel
 from rendering.hud import UI_DIR, Hud
 from rendering.mountains import MountainRing
 from rendering.pixelate import PixelPass
@@ -274,7 +275,10 @@ class Game:
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (22:00)
-        self.swing = None                        # P3: tool swing in progress {t, tile, tool, done}
+        self.swing = None                        # P3: tool work in progress {t, tile, tool, done, k}
+        self.debris = []                         # P3: chips that fly off at each strike [[inst, vel, life]]
+        self.chip_models = {}                    # P3: tinted chip models (dirt)
+        self.shown_minute = None                 # P3: the clock the sky and the HUD show, winds toward farm.minute
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
         self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
         with open(os.path.join(os.path.dirname(crops_path), "loans.json"), encoding="utf-8") as f:
@@ -833,8 +837,17 @@ class Game:
     SWING = {"sickle": ("attack-melee-right", "tool_sickle"), "pickaxe": ("attack-melee-right", "tool_pickaxe"),
              "hoe": ("attack-melee-right", "tool_hoe"), "seed": ("pick-up", "tool_seed"),
              "watering_can": ("pick-up", "tool_water")}
-    SWING_TIME = 0.5        # s, the player stands still this long
-    HIT_TIME = 0.25         # s, when the tool lands
+    # P3 work animation: the swing clip is restarted for each strike, chips fly at each hit, the tile changes
+    # at the last hit. tool -> (clips in turn, seconds per strike, chips)
+    WORK = {"pickaxe": (["attack-melee-right"] * 3, 0.33, "rock"),
+            "hoe": (["pick-up"] * 3, 0.36, "dirt"),            # bend down and drag the hoe back (HOE_PULL)
+            "sickle": (["attack-melee-right", "attack-melee-left"], 0.42, "grass"),
+            "seed": (["pick-up"], 0.5, None),
+            "watering_can": (["pick-up"], 0.6, None)}
+    CONTACT = 0.2           # s into a strike when the tool lands
+    HOE_PULL = 0.55         # m/s the player steps back while dragging the hoe through the soil
+    CHIPS = {"rock": ("Pebble_Round_1", 0.16, None), "dirt": ("Pebble_Square_2", 0.14, (0.55, 0.36, 0.22)),
+             "grass": ("Grass_Wispy_Tall", 0.3, None)}     # model, width, tint (dirt = brown pebbles)
 
     def start_swing(self, tile, tool):
         ok, msg = self.farm.check(tile, tool)
@@ -843,15 +856,11 @@ class Game:
             return
         if self.swing is not None:
             return
-        self.swing = {"t": 0.0, "tile": tile, "tool": tool, "done": False}
+        self.swing = {"t": 0.0, "tile": tile, "tool": tool, "done": False, "k": -1, "patch": None}
         p = self.player
         c = np.array([tile.center[0], 0.0, tile.center[1]])
         p.inst.heading = heading_of(c - p.pos)                # face the tile
         p.look_at = None
-        clip = self.SWING[tool][0]
-        if p.anim.has(clip):
-            p.anim.play(clip, fade=0.05, loop=False, restart=True)
-            p.emote = self.SWING_TIME
         self.walk_target = None
 
     # -- fishing (P3): hold the rod at the lake, E to cast -> wait -> bite (E) -> reel minigame -> the fish flies out --
@@ -1067,20 +1076,101 @@ class Game:
         h.text("Space / 클릭: 올리기", bx - 8, by + bh + 14, 15, self.INK, shadow=False)
 
     def update_swing(self, dt):
+        """P3: one work action = a few strikes (WORK); each strike restarts the clip, makes the tool sound and
+        throws chips; the farm changes at the last hit. The hoe also grows a tilled patch strike by strike."""
+        self.update_debris(dt)
         s = self.swing
         if s is None:
             return
+        clips, step, chips = self.WORK.get(s["tool"], (["attack-melee-right"], 0.5, None))
         s["t"] += dt
-        if not s["done"] and s["t"] >= self.HIT_TIME:
-            s["done"] = True
-            tile = s["tile"]
-            ok, msg, _ = self.farm.act(tile, s["tool"])
-            if ok:
-                self.farm_view.refresh(tile)                  # also shows a rock getting smaller
-                self.sound.play(self.SWING[s["tool"]][1], (tile.center[0], 0.3, tile.center[1]))
-            self.say(msg)
-        if s["t"] >= self.SWING_TIME:
+        k = min(int(s["t"] / step), len(clips) - 1)
+        p, tile = self.player, s["tile"]
+        spot = (tile.center[0], 0.3, tile.center[1])
+        if k != s["k"]:                                       # a new strike: swing again
+            s["k"], s["hit"] = k, False
+            if p.anim.has(clips[k]):
+                p.anim.play(clips[k], fade=0.05, loop=False, restart=True)
+                p.emote = step + 0.1
+        if s["tool"] == "hoe" and not s["done"]:              # hoeing: step back while the blade scrapes the soil
+            back = p.pos - np.array([tile.center[0], 0.0, tile.center[1]])
+            back[1] = 0.0
+            n = np.linalg.norm(back)
+            if n > 1e-6:
+                p.inst.pos += back / n * self.HOE_PULL * dt
+        if not s["hit"] and s["t"] >= k * step + self.CONTACT:   # the tool lands
+            s["hit"] = True
+            self.sound.play(self.SWING[s["tool"]][1], spot, volume=0.8 if k < len(clips) - 1 else 1.0)
+            if chips:
+                self.throw_chips(chips, tile)
+            if s["tool"] == "hoe" and k < len(clips) - 1:     # the tilled soil spreads from the far side
+                s["patch"] = self.tilled_patch(tile, (k + 1) / len(clips))
+            if k == len(clips) - 1 and not s["done"]:
+                s["done"] = True
+                s["patch"] = None
+                ok, msg, _ = self.farm.act(tile, s["tool"])
+                if ok:
+                    self.farm_view.refresh(tile)
+                self.say(msg)
+        if s["t"] >= len(clips) * step + 0.1:
             self.swing = None
+
+    def tilled_patch(self, tile, u):
+        """P3: the hoe's half-done soil: the tilled paddy mesh scaled u, pushed to the far side of the tile
+        (the player drags the hoe from there toward himself)."""
+        fv = self.farm_view
+        if "tilled" not in fv.paddy:
+            fv.paddy["tilled"] = PaddyModel("tilled", self.farm.size)
+            self.renderer.upload(fv.paddy["tilled"])
+        c = np.array([tile.center[0], 0.0, tile.center[1]])
+        to_player = self.player.pos - c
+        to_player[1] = 0.0
+        d = to_player / (np.linalg.norm(to_player) or 1)
+        sc = 0.4 + 0.6 * u
+        return Instance(fv.paddy["tilled"], c - d * self.farm.size * (1 - sc) / 2, s=sc)
+
+    def throw_chips(self, kind, tile):
+        """P3: 3-4 small chips (pebbles, clods, grass) jump up from the hit spot toward the player and fall."""
+        name, width, tint = self.CHIPS[kind]
+        p = self.player.pos
+        c = np.array([tile.center[0], 0.15, tile.center[1]])
+        c += (p - c) * np.array([0.35, 0, 0.35])               # the side of the tile facing the player
+        for _ in range(random.randint(3, 4)):
+            inst = self.scene.make({"model": "quaternius-nature/" + name + ".gltf", "pos": list(c),
+                                    "rotY": random.uniform(0, 360),
+                                    "scale": fit(self.scene, "quaternius-nature/" + name + ".gltf", width)})
+            if tint is not None:                               # a tinted copy, made once (like fish_instance)
+                if kind not in self.chip_models:
+                    m = copy.copy(inst.model)
+                    m.materials = [dict(mt, color=np.array([*tint, 1.0], np.float32), image=None) for mt in m.materials]
+                    m.meshes = [[copy.copy(pr) for pr in prims] for prims in m.meshes]
+                    for prims in m.meshes:
+                        for pr in prims:
+                            pr.gpu = None
+                    self.chip_models[kind] = m
+                inst.model = self.chip_models[kind]
+            self.renderer.upload(inst.model)
+            if kind == "dirt":                                 # clods are pulled low along the ground toward the player
+                d = (p - c) * np.array([1, 0, 1])
+                d = d / (np.linalg.norm(d) or 1)
+                vel = d * random.uniform(1.2, 2.2) + np.array([random.uniform(-0.6, 0.6), random.uniform(1.0, 1.6),
+                                                               random.uniform(-0.6, 0.6)])
+            else:
+                vel = np.array([random.uniform(-1.6, 1.6), random.uniform(2.2, 3.4), random.uniform(-1.6, 1.6)])
+            self.debris.append([inst, vel, 0.7])
+
+    def update_debris(self, dt):
+        for d in self.debris:
+            inst, vel = d[0], d[1]
+            vel[1] -= 9.8 * dt
+            inst.pos += vel * dt
+            inst.heading += 6 * dt
+            d[2] -= dt
+        self.debris = [d for d in self.debris if d[2] > 0 and d[0].pos[1] > -0.1]
+
+    def work_insts(self):
+        s = self.swing
+        return [d[0] for d in self.debris] + ([s["patch"]] if s is not None and s.get("patch") else [])
 
     def say(self, msg, seconds=1.8):
         if msg == TIRED:                              # P3: shown as the big banner, not the small message
@@ -1300,7 +1390,7 @@ class Game:
         for n in self.npcs:
             n.update(dt)
         if self.farm and self.sleep is None and self.intro is None:   # P3: the sun follows the clock
-            self.sky.apply(self.farm.minute / 60)     # P3: game clock = sun clock (dark after 18:00)
+            self.sky.apply(self.wind_clock(dt) / 60)  # P3: game clock = sun clock (dark after 18:00)
         chief = next((n for n in self.npcs if n.intro and n.talks == 0), None)
         if (chief is not None and self.intro is None and self.dialog is None and self.sleep is None
                 and self.bus_t is None and self.area_of(chief.pos) == self.area):
@@ -1360,7 +1450,7 @@ class Game:
         farm_insts = farm_insts + self.swarm.instances()     # P3: animals of the time-lapse events
         farm_insts = farm_insts + [i for i, _ in self.scare_insts.values()]   # P3: scarecrows
         farm_insts = farm_insts + [v[0] for v in self.fence_insts.values()]   # P3: fences
-        farm_insts = farm_insts + self.fishing_insts()                         # P3: bobber, jumping fish
+        farm_insts = farm_insts + self.fishing_insts() + self.work_insts()     # P3: bobber, fish, chips
         visible = [i for i in self.everything + farm_insts if self.in_area(i)]   # P3: only the current area
         if "forest" in HIDE:
             forest = {id(i) for i in getattr(self, "forest_insts", ())}
@@ -1596,13 +1686,26 @@ class Game:
         k = self.HUD_K
         self.hud.nine(self.UI + "Inventory_background.png", x, y, w * k, hh * k, 6, max(1, round(3 * k)))
 
+    # P3: time winds forward instead of jumping: the rules use farm.minute at once, the sky, shadows and the
+    # HUD clock show shown_minute, which runs after it at 1 hour per 2 s and never takes longer than 2 s.
+    WIND_SPEED = 30.0       # game minutes per second (1 hour in 2 s)
+    WIND_MAX = 2.0          # s, a bigger jump is wound faster
+
+    def wind_clock(self, dt):
+        target = self.farm.minute
+        if self.shown_minute is None or target < self.shown_minute:   # a new day (sleep, F9): no rewinding
+            self.shown_minute = float(target)
+        gap = target - self.shown_minute
+        self.shown_minute = min(float(target), self.shown_minute + max(self.WIND_SPEED, gap / self.WIND_MAX) * dt)
+        return self.shown_minute
+
     def draw_clock(self, x, y):
         """P3: the day as a half circle from 6:00 (left) to 22:00 (right): the sun until 18:00, then the moon.
         Orange ticks at 16:00 and 19:00 (work gets slower), red at 22:00 (too tired, go to sleep).
         Numbers are in the 100 % layout and multiplied by HUD_K."""
         h, ink, k = self.hud, self.INK, self.HUD_K
         self.hud_panel(x, y, 196, 172)
-        minute = self.farm.minute
+        minute = int(self.shown_minute if self.shown_minute is not None else self.farm.minute)   # P3: wound clock
         cx, cy, R = x + 98 * k, y + 104 * k, 68 * k
         dot, tick = max(2, round(4 * k)), max(4, round(8 * k))
         ang = lambda hour: math.pi * (1 - (hour - 6) / 16)  # noqa: E731

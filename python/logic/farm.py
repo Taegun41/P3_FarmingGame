@@ -44,7 +44,7 @@ TOOL_SLOT = {k: n + 1 for n, (k, _) in enumerate(TOOLS)}
 # 심는 방식·횟수·비용을 바꾸려면 이 표만 고치면 된다(동작·소리 연출은 main.py가 따로 맡음).
 ACTIONS = {
     WILD_GRASS: ("sickle", CLEARED, 20, "풀 베기", 1),
-    WILD_ROCK: ("pickaxe", CLEARED, 30, "돌 깨기", 2),
+    WILD_ROCK: ("pickaxe", CLEARED, 30, "돌 깨기", 1),     # P3: 곡괭이 연출(세 번 내리치기) 한 번에 깨진다
     CLEARED: ("hoe", TILLED, 20, "땅 갈기", 1),
     TILLED: ("seed", PLANTED, 15, "모 심기", 1),
     RIPE: ("sickle", TILLED, 20, "벼 베기", 1),        # 수확하면 다시 갈아 둔 논

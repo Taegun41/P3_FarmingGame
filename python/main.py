@@ -8,7 +8,7 @@ Controls
   B              show colliders                     F12     screenshot
   M              mute sound
   P3: 1-4 / wheel tools, E use / bus / talk, Space next line, I inventory, Ctrl+wheel zoom
-  Esc            quit
+  Esc            close a window, otherwise the menu (sound, quit)
 """
 import json
 import copy
@@ -81,6 +81,8 @@ def setup_window():
     if os.environ.get("CG_SHOT") or os.environ.get("CG_REC"):
         flags |= pygame.HIDDEN
     pygame.display.set_mode((W, H), flags, vsync=1)
+    if not flags & pygame.HIDDEN:
+        pygame.event.set_grab(True)            # P3: keep the mouse inside the game window
 
 
 def read_frame():
@@ -268,6 +270,7 @@ class Game:
         self.hotbar = [None] * HOTBAR_N          # P3: item key per slot, the player fills it from the inventory
         self.drag = None                         # P3: item being dragged onto the hotbar
         self.report = None                       # P3: month report on parchment after sleeping (logic/report.py)
+        self.menu = None                         # P3: Esc menu {"page": "main" | "sound"}, the game pauses
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (22:00)
@@ -778,7 +781,7 @@ class Game:
             self.say("고른 칸이 없어요" if not tiles else f"돈이 모자라요 ({cost:,}원 필요)")
 
     def close_panel(self):
-        """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
+        """Esc: close an open window first. True if something was closed (otherwise Esc opens the menu)."""
         if self.land_open:
             self.land_open = False
             return True
@@ -1490,6 +1493,8 @@ class Game:
             self.draw_land_map()
         if self.report is not None:
             self.draw_report()
+        if self.menu is not None:
+            self.draw_menu()
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
@@ -1914,6 +1919,94 @@ class Game:
                shadow=False)
 
 
+    # -- Esc menu (P3): 소리 / 종료, the game pauses while it is open -------------------------------
+    MENU_MAIN = [("resume", "계속하기"), ("sound", "소리"), ("quit", "종료")]
+    MENU_SOUND = [("master", "전체 음량"), ("sfx", "효과음"), ("step", "발소리"), ("ui", "버튼 소리")]
+    SLIDER_W = 190
+
+    def menu_box(self):
+        n = len(self.MENU_MAIN) if self.menu["page"] == "main" else len(self.MENU_SOUND) + 1
+        w, hh = 420, 110 + 56 * n
+        return (W - w) / 2, (H - hh) / 2, w, hh
+
+    def menu_rows(self):
+        """[(key, label, (x, y, w, h))]: buttons on the main page, sliders + 뒤로 on the sound page."""
+        x, y, w, hh = self.menu_box()
+        items = self.MENU_MAIN if self.menu["page"] == "main" else self.MENU_SOUND + [("back", "뒤로")]
+        return [(k, label, (x + 40, y + 84 + 56 * i, w - 80, 44)) for i, (k, label) in enumerate(items)]
+
+    def slider_rect(self, rect):
+        rx, ry, rw, rh = rect
+        return rx + rw - self.SLIDER_W - 12, ry + rh / 2 - 10, self.SLIDER_W, 20
+
+    def open_menu(self):
+        self.menu = {"page": "main"}
+        self.walk_target = None
+        self.sound.play("select")
+
+    def menu_back(self):
+        """Esc in the menu: sound page -> main page -> closed."""
+        if self.menu["page"] == "sound":
+            self.menu["page"] = "main"
+        else:
+            self.menu = None
+
+    def menu_choose(self, key):
+        """A button: returns "quit" when the game should end."""
+        if key == "resume":
+            self.menu = None
+        elif key == "sound":
+            self.menu["page"] = "sound"
+        elif key == "back":
+            self.menu["page"] = "main"
+        elif key == "quit":
+            return "quit"
+        self.sound.play("select")
+        return None
+
+    def menu_press(self, mx, my, drag=False):
+        """Mouse in the menu: a button, or a volume slider (click or drag). Returns "quit" to end."""
+        if not drag:
+            self.menu["slider"] = None
+        for key, _, rect in self.menu_rows():
+            if key in self.sound.vol:
+                sx, sy, sw, sh = self.slider_rect(rect)
+                hit = sx - 8 <= mx <= sx + sw + 8 and sy - 14 <= my <= sy + sh + 14
+                if (not drag and hit) or (drag and self.menu.get("slider") == key):   # keep the grabbed bar
+                    self.menu["slider"] = key
+                    self.sound.vol[key] = round(min(max((mx - sx) / sw, 0.0), 1.0), 2)
+                    return None
+            elif not drag:
+                rx, ry, rw, rh = rect
+                if rx <= mx <= rx + rw and ry <= my <= ry + rh:
+                    return self.menu_choose(key)
+        return None
+
+    def draw_menu(self):
+        h, ink = self.hud, self.INK
+        h.rect(0, 0, W, H, (0, 0, 0, 0.45))
+        x, y, w, hh = self.menu_box()
+        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 5)
+        title = "메뉴" if self.menu["page"] == "main" else "소리"
+        h.text(title, x + w / 2, y + 30, 26, ink, center=True, shadow=False)
+        mx, my = pygame.mouse.get_pos()
+        for i, (key, label, (rx, ry, rw, rh)) in enumerate(self.menu_rows()):
+            if key in self.sound.vol:                         # volume slider row
+                h.text(label, rx + 12, ry + 11, 19, ink, shadow=False)
+                sx, sy, sw, sh = self.slider_rect((rx, ry, rw, rh))
+                v = self.sound.vol[key]
+                h.rect(sx, sy, sw, sh, (0.42, 0.28, 0.16, 0.35))
+                h.rect(sx, sy, sw * v, sh, (0.55, 0.36, 0.2, 0.9))
+                h.rect(sx + sw * v - 4, sy - 5, 8, sh + 10, ink)
+                h.text(f"{round(v * 100)}", sx + sw / 2, sy + 1, 15, (1, 0.97, 0.88, 1), center=True)   # on the bar
+                continue
+            hover = rx <= mx <= rx + rw and ry <= my <= ry + rh
+            h.rect(rx, ry, rw, rh, (0.55, 0.36, 0.2, 0.3 if hover else 0.14))
+            h.text(f"{i + 1}. {label}" if self.menu["page"] == "main" else label,
+                   rx + rw / 2, ry + 11, 20, ink, center=True, shadow=False)
+        tip = "Esc: 닫기" if self.menu["page"] == "main" else "막대를 클릭 / 드래그   Esc: 뒤로"
+        h.text(tip, x + w / 2, y + hh - 28, 14, (0.3, 0.19, 0.14, 0.6), center=True, shadow=False)
+
     def draw_report(self):
         """P3: the month report: a parchment sheet, the month's results listed plainly, a one-line verdict last."""
         h, ink, r = self.hud, self.INK, self.report
@@ -2031,8 +2124,19 @@ def main():
             elif e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
                 if game.intro is not None:           # P3: Esc skips the opening
                     game.intro.skip()
-                elif not game.close_panel():         # P3: Esc closes a window first
-                    running = False
+                elif game.menu is not None:          # P3: Esc menu: back / close
+                    game.menu_back()
+                elif not game.close_panel():         # P3: Esc closes a window first, otherwise opens the menu
+                    game.open_menu()
+            elif game.menu is not None:              # P3: the menu takes the keys and the mouse, the game pauses
+                if (e.type == pygame.KEYDOWN and game.menu["page"] == "main"
+                        and pygame.K_1 <= e.key < pygame.K_1 + len(game.MENU_MAIN)):
+                    running = game.menu_choose(game.MENU_MAIN[e.key - pygame.K_1][0]) != "quit"
+                elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
+                    running = game.menu_press(*e.pos) != "quit"
+                elif e.type == pygame.MOUSEMOTION and e.buttons[0]:
+                    game.menu_press(*e.pos, drag=True)
+                press = None
             elif e.type == pygame.KEYDOWN and game.intro is not None:
                 game.intro.on_key(e.key)             # P3: opening (choose a loan)
             elif e.type == pygame.KEYDOWN:
@@ -2121,7 +2225,8 @@ def main():
         if demo:
             demo.step(sim_t, dt)
             running = running and not demo.done
-        game.update(dt, game.move_input(keys), keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
+        if game.menu is None:                    # P3: the Esc menu pauses the game
+            game.update(dt, game.move_input(keys), keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
         game.draw()
 
         if rec and frame % 2 == 0:

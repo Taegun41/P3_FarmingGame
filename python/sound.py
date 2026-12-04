@@ -6,6 +6,7 @@ Each sound plays at a world position and the listener is the camera:
   - left/right panning from the angle to the camera's right vector (equal-power pan)
 The three.js track gets the same from THREE.PositionalAudio (HRTF-free 'equalpower' panner).
 Roles, files and gains are in assets/sounds/sounds.json. M mutes.
+P3: the Esc menu sets volumes: master x one group (effects, footsteps, UI), 0..1 each.
 """
 import json
 import math
@@ -42,9 +43,18 @@ class Sound:
             for role, r in self.roles.items():
                 self.takes[role] = [pygame.mixer.Sound(os.path.join(SOUNDS, n)) for n in r["files"]]
         self.muted = False
+        self.vol = {"master": 1.0, "sfx": 1.0, "step": 1.0, "ui": 1.0}   # P3: Esc menu > sound
         self.ear = np.zeros(3)
         self.right = np.array([1.0, 0.0, 0.0])
         self.rng = random.Random(3)
+
+    def group(self, role):
+        """P3: volume group of a role: footsteps, UI clicks, or effects (tools, ball, dog...)."""
+        if role.startswith("step"):
+            return "step"
+        if self.roles[role].get("ui") or role in ("select", "move"):
+            return "ui"
+        return "sfx"
 
     def listener(self, eye, right):
         """Call once per frame with the camera position and its right vector."""
@@ -56,7 +66,9 @@ class Sound:
         if not self.ok or self.muted or role not in self.takes:
             return
         r = self.roles[role]
-        g = r.get("gain", 1.0) * volume
+        g = r.get("gain", 1.0) * volume * self.vol["master"] * self.vol[self.group(role)]
+        if g <= 0:
+            return
         pan = 0.0
         if pos is not None and not r.get("ui"):
             v = np.asarray(pos, float) - self.ear

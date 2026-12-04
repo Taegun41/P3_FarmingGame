@@ -117,7 +117,8 @@ class SphereModel(PlaneModel):
 class Scene:
     def __init__(self, path=None):
         # CG_SCENE=other.json runs another scene file (path relative to the pack folder)
-        path = path or os.path.join(ROOT, os.environ.get("CG_SCENE", "scene.json"))
+        # P3: the game (farm.json = the village of scene.json + the farm) is the default; CG_SCENE=scene.json = pack town
+        path = path or os.path.join(ROOT, os.environ.get("CG_SCENE", "farm.json"))
         with open(path, encoding="utf-8") as f:
             self.data = json.load(f)
         if "include" in self.data:   # P3: lay another scene underneath and add to it (farm.json -> scene.json)

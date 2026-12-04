@@ -63,8 +63,8 @@ HOTBAR_N = 4                                   # P3: four hotbar slots, filled f
 SCARECROWS = ["scarecrow_1", "scarecrow_2", "scarecrow_3"]
 FENCES = ["fence", "fence_gate"]
 # P3 개발 중: 살 수 있는 물건을 전부 가방에 넣고 시작 (도구 1개씩, 소모품 DEV_STACK개씩).
-# 제출 전에 기본값을 "0"으로 바꾼다. 지금도 CG_ALL_ITEMS=0 으로 끌 수 있다.
-DEV_ALL_ITEMS = os.environ.get("CG_ALL_ITEMS", "1") != "0"
+# 기본은 꺼짐(제출본). 시험할 때 CG_ALL_ITEMS=1 로 켠다.
+DEV_ALL_ITEMS = os.environ.get("CG_ALL_ITEMS", "0") != "0"
 DEV_STACK = 50
 HIDE = {k for k in os.environ.get("CG_HIDE", "").split(",") if k}   # P3 debug: hide downloaded scenery
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag

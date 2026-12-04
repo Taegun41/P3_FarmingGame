@@ -87,21 +87,82 @@ def ramp_texture(stops, seed, n=64, speckle=None, below=1.0, chance=0.0):
     return img
 
 
-AUTUMN = [(196, 92, 38), (220, 142, 46), (168, 56, 38), (206, 178, 64), (122, 112, 52)]   # 단풍 색
-WINTER = [(0.0, (150, 148, 140)), (0.12, (212, 218, 224)), (1.0, (248, 250, 252))]      # 눈 덮인 산
 SEASONS = ("spring", "summer", "autumn", "winter")
+TEX_W, TEX_H, U_REPEAT = 128, 64, 3.0    # 텍스처 크기, 둘레를 몇 번 되풀이하나 (적을수록 반복이 안 보임)
+
+
+def smooth_noise(w, h, cells, seed):
+    """가로로 이어지는(둘레를 한 바퀴 돌아 맞물리는) 부드러운 값 잡음 0..1.
+    cells x cells 격자의 난수를 쌍선형으로 늘리고, 크기가 다른 두 겹을 섞는다 -> 덩어리 진 얼룩."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros((h, w))
+    for k, (c, amp) in enumerate(((cells, 0.65), (cells * 3, 0.35))):
+        g = rng.random((c + 1, c + 1))
+        g[:, -1] = g[:, 0]                                       # 가로로 이어지게
+        ys = np.linspace(0, c, h, endpoint=False)
+        xs = np.linspace(0, c, w, endpoint=False)
+        y0, x0 = ys.astype(int), xs.astype(int)
+        fy, fx = (ys - y0)[:, None], (xs - x0)[None, :]
+        fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
+        a = g[y0][:, x0]
+        b = g[y0][:, x0 + 1]
+        c_ = g[y0 + 1][:, x0]
+        d = g[y0 + 1][:, x0 + 1]
+        out += amp * ((a * (1 - fx) + b * fx) * (1 - fy) + (c_ * (1 - fx) + d * fx) * fy)
+    lo, hi = out.min(), out.max()
+    return (out - lo) / max(hi - lo, 1e-9)
+
+
+def _ramp(stops, v):
+    hs = np.array([s[0] for s in stops])
+    cols = np.array([s[1] for s in stops], float)
+    return np.stack([np.interp(v, hs, cols[:, k]) for k in range(3)], -1)
+
+
+def _pick(n, bands):
+    """잡음 값 n(0..1)을 [(경계, 색)] 띠로 골라 색으로 (경계 근처는 조금 섞어 부드럽게)."""
+    edges = np.array([b[0] for b in bands])
+    cols = np.array([b[1] for b in bands], float)
+    k = np.clip(np.searchsorted(edges, n), 0, len(bands) - 1)
+    return cols[k]
 
 
 def season_texture(stops, season, seed):
-    """계절마다 산 색: 봄은 연두로 밝게, 여름은 그대로, 가을은 숲 띠에 단풍 얼룩, 겨울은 눈 + 군데군데 바위."""
-    if season == "spring":
-        spring = [(h, (r * 0.95, min(255, g * 1.15), b * 0.85) if h < 0.75 else (r, g, b)) for h, (r, g, b) in stops]
-        return ramp_texture(spring, seed)
-    if season == "autumn":
-        return ramp_texture(stops, seed, speckle=AUTUMN, below=0.72, chance=0.8)
-    if season == "winter":
-        return ramp_texture(WINTER, seed, speckle=[(104, 106, 108), (92, 88, 80)], chance=0.12)
-    return ramp_texture(stops, seed)
+    """계절마다 산 색 (행 = 높이 비율 0 -> 1, 열 = 둘레). 진짜 산처럼 보이게
+      - 색을 면마다 제멋대로 고르지 않고 부드러운 잡음으로 골라 이웃 면끼리 같은 색 덩어리(숲 군락)가 되게,
+      - 늘 푸른 소나무(짙은 초록)를 어느 계절에나 섞고, 높이에 따라 색이 바뀌게(가을은 위에서부터 물듦),
+      - 채도는 낮게(안개가 더해져도 촌스럽지 않게) 한다."""
+    w, h = TEX_W, TEX_H
+    v = np.linspace(0, 1, h)[:, None] * np.ones((1, w))
+    rng = np.random.default_rng(seed)
+    v = np.clip(v + rng.uniform(-0.04, 0.04, (h, w)), 0, 1)      # 띠 경계가 곧지 않게
+    base = _ramp(stops, v)                                       # 여름 기준: 숲 -> 바위 -> (눈)
+    n = smooth_noise(w, h, 6, seed + 1)                          # 숲 군락 얼룩
+    pine = (44, 70, 46)                                          # 늘 푸른 침엽수
+    forest = v < 0.68                                            # 숲이 있는 높이
+    if season == "summer":
+        col = np.where((n < 0.4)[..., None], np.array(pine, float), base * (0.92 + 0.16 * n[..., None]))
+    elif season == "spring":
+        fresh = base * np.array([0.95, 1.12, 0.82])              # 연두
+        col = np.where((n < 0.32)[..., None], np.array(pine, float), fresh)
+        blossom = (n > 0.9) & (v < 0.45)                         # 아래쪽 군데군데 산벚꽃 (연분홍, 연두에 섞이게)
+        col = np.where(blossom[..., None], col * 0.4 + np.array((200, 178, 176), float) * 0.6, col)
+    elif season == "autumn":
+        m = np.clip(n + (v - 0.35) * 0.45, 0, 1)                 # 위쪽부터 먼저 물든다
+        col = _pick(m, [(0.30, pine), (0.46, (88, 96, 50)), (0.62, (150, 116, 52)),
+                        (0.78, (156, 84, 40)), (1.01, (118, 52, 36))])
+    else:                                                        # winter: 눈 + 눈 쌓인 소나무 + 드러난 바위
+        snow = _ramp([(0.0, (206, 212, 218)), (1.0, (244, 246, 250))], v)
+        col = np.where(((n < 0.34) & (v < 0.55))[..., None], np.array((70, 86, 76), float), snow)
+        col = np.where(((n > 0.8) & (v > 0.45))[..., None], np.array((112, 112, 116), float), col)
+        forest = np.ones_like(forest)                            # 위쪽까지 겨울 색
+    if season != "winter":
+        col = np.where(forest[..., None], col, base)             # 숲 위쪽(바위, 눈)은 그대로
+    col = col * rng.uniform(0.95, 1.04, (h, w, 1))               # 아주 작은 얼룩
+    img = np.zeros((h, w, 4), np.uint8)
+    img[..., :3] = np.clip(col, 0, 255)
+    img[..., 3] = 255
+    return img
 
 
 class MountainRange(PlaneModel):
@@ -167,7 +228,7 @@ class MountainRange(PlaneModel):
         fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
         nrm = np.repeat(fn, 3, axis=0)
         v = np.clip(p[:, :, 1].mean(1) / hmax, 0.02, 0.98)       # 면의 평균 높이 -> 색 띠
-        u = (np.arctan2(p[:, :, 0].mean(1), p[:, :, 2].mean(1)) / (2 * math.pi) + 0.5) * 12.0
+        u = (np.arctan2(p[:, :, 0].mean(1), p[:, :, 2].mean(1)) / (2 * math.pi) + 0.5) * U_REPEAT
         uv = np.repeat(np.stack([u, v], 1), 3, axis=0)
         pr = self.meshes[0][0]
         pr.position, pr.normal = pos.astype(np.float32), nrm.astype(np.float32)

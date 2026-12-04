@@ -85,6 +85,7 @@
 | `assets/models/scarecrow/scarecrow_typeB.glb` | 허수아비 ★ | Poly Pizza, "Scarecrow" by Poly by Google (2017), https://poly.pizza/m/7qFs_DjjuVp | CC-BY (Creative Commons Attribution): 작가 표기 필요 |
 | `assets/models/scarecrow/scarecrow_typeA.glb` | 허수아비 ★★ (모델 내부 이름 "100Avatars_112_BanHammerDude") | Poly Pizza, "Ban Hammer Dude" by Polygonal Mind (100 Avatars R2, 2023), https://poly.pizza/m/8dfdidvGp3 | CC0 (Public Domain) |
 | `assets/models/scarecrow/scarecrow_typeC.glb` | 허수아비 ★★★ | Poly Pizza, "skeleton" by Anonymous (2021), https://poly.pizza/m/is93VOAvsf | CC-BY (Creative Commons Attribution): 작가 표기 필요(작가 이름 비공개: Anonymous) |
+| `assets/models/sparrow/sparrow.glb` | 참새 (타임랩스 참새 떼, 막힌 참새). 애니메이션이 없어서 날갯짓·쪼기는 코드로 만듦(rendering/critters.py) | Poly Pizza, "Sparrow" by Poly by Google (2017), https://poly.pizza/m/eVTHotZ9Bc_ | CC-BY (Creative Commons Attribution): 작가 표기 필요 |
 | `assets/ui/elv-inventory` | Free Inventory for Farming RPG: 인벤토리 판넬, 칸, 선택 표시, 핫바 막대 (픽셀 아트 PNG) | ElvGames, https://elvgames.itch.io/free-inventory-for-rpg-or-farming-games ("Artwork created by ElvGames") | 개인·상업 사용과 수정 허용, 출처 표기 권장, 판매·자기 것이라 주장 금지 (License.txt) |
 | `assets/models/tools/sickle.glb` | 낫 (손에 들 때) | Poly Pizza, CreativeTrio https://poly.pizza/u/CreativeTrio | CC0 |
 | `assets/models/tools/Hoe.glb` | 괭이 (손에 들 때) | Poly Pizza, CreativeTrio https://poly.pizza/u/CreativeTrio | CC0 |

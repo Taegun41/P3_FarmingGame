@@ -7,6 +7,8 @@
 
 위치를 시간에서 바로 계산하므로(적분하지 않음) Space 빨리 감기에도 경로가 같다.
 모델은 Kenney cube-pets(CC0, 저장소에 원래 있음): walk / eat / run 애니메이션을 쓴다.
+참새는 Poly by Google "Sparrow"(CC-BY): 애니메이션이 없어서 몸 기울기(pitch/roll)와 날갯짓처럼 보이는
+폭 떨림, 쪼기를 코드로 만든다(BirdInstance, Critter._bird).
 """
 import math
 import random
@@ -14,6 +16,7 @@ import random
 import numpy as np
 
 from actors import heading_of
+from camera import rotate_y, scale, translate
 from scene import Instance, load_model
 
 # 종류 -> 모델, 크기(하늘 시점에서 보이도록 실제보다 크게), 날기, 단계별 길이(일), 떠나는 방식
@@ -22,7 +25,7 @@ KINDS = {
              "go": 1.3, "stay": 1.0, "leave": 0.6, "leave_by": "burrow", "from": 13.0},
     "beast": {"model": "cube-pets/animal-hog.glb", "scale": 1.6, "fly": False,     # 멧돼지: 울타리 밖 칸
               "go": 1.0, "stay": 1.0, "leave": 0.8, "leave_by": "run", "from": 22.0},
-    "bird": {"model": "cube-pets/animal-parrot.glb", "scale": 1.0, "fly": True,
+    "bird": {"model": "sparrow/sparrow.glb", "scale": 0.24, "fly": True, "proc": True,
              "go": 0.8, "stay": 1.0, "leave": 0.8, "leave_by": "fly", "from": 30.0},
 }
 MAX_CRITTERS = 16
@@ -34,6 +37,36 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
+def rotate_x(rad):
+    c, s = math.cos(rad), math.sin(rad)          # +rad: 부리(+Z)가 아래로
+    return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]])
+
+
+def rotate_z(rad):
+    c, s = math.cos(rad), math.sin(rad)
+    return np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+
+
+class BirdInstance(Instance):
+    """애니메이션 없는 참새: heading 뒤에 pitch(앞뒤 기울기), roll(좌우 기울기), flap(몸 폭 떨림)을 더한다.
+
+    M = T(pos) · Ry(heading) · Rx(pitch) · Rz(roll) · S(scale) · diag(1+flap, 1-flap/2, 1)
+    """
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.pitch = self.roll = self.flap = 0.0
+
+    def matrix(self):
+        key = (*self.pos, self.heading, self.scale, self.pitch, self.roll, self.flap)
+        if key != getattr(self, "_key", None):
+            self._key = key
+            self._matrix = (translate(*self.pos) @ rotate_y(self.heading) @ rotate_x(self.pitch)
+                            @ rotate_z(self.roll) @ scale(self.scale)
+                            @ np.diag([1 + self.flap, 1 - 0.5 * self.flap, 1.0, 1.0]))
+        return self._matrix
+
+
 class Critter:
     def __init__(self, kind, inst, start, target, leave, t0):
         self.k, self.inst = KINDS[kind], inst
@@ -42,6 +75,7 @@ class Critter:
         self.clip = None
         self.visible = False
         self.done = False
+        self.clock = 0.0                # 실제 초: 날갯짓/쪼기 박자 (타임랩스 날과 무관하게 일정)
 
     def play(self, clip):
         a = self.inst.animator
@@ -87,8 +121,29 @@ class Critter:
                 inst.heading = heading_of(self.leave - self.target)
                 inst.scale = base
                 self.play("run")
+        if k.get("proc"):
+            self._bird(t, dt)
         if inst.animator is not None:
             inst.animator.update(dt)
+
+    def _bird(self, t, dt):
+        """참새 절차적 동작. 단계: go(내려옴) / stay(쪼기 또는 허공에서 퍼덕) / leave(날아오름)."""
+        k, inst = self.k, self.inst
+        self.clock += dt
+        c = self.clock
+        beat = math.sin(c * 30.0)                        # 날갯짓 박자 (약 5Hz)
+        if t < k["go"]:                                  # 내려오며 활공: 부리를 조금 숙이고 퍼덕
+            inst.pitch, inst.roll, inst.flap = 0.3, 0.12 * math.sin(c * 3.0), 0.14 * beat
+            inst.pos[1] += 0.06 * beat
+        elif t < k["go"] + k["stay"]:
+            if "stop" in k:                              # 막힘: 고개를 들고 제자리에서 급하게 퍼덕
+                inst.pitch, inst.roll, inst.flap = -0.35, 0.25 * math.sin(c * 7.0), 0.2 * beat
+            else:                                        # 먹기: 콕콕 쪼고 가끔 깡충
+                inst.pitch = 0.7 * max(0.0, math.sin(c * 11.0)) ** 3
+                inst.roll, inst.flap = 0.0, 0.0
+                inst.pos[1] += 0.12 * max(0.0, math.sin(c * 4.0)) ** 8
+        else:                                            # 떠남: 머리를 들고 날아오름
+            inst.pitch, inst.roll, inst.flap = -0.45, 0.0, 0.16 * beat
 
 
 KINDS_SCALE = {}
@@ -131,7 +186,8 @@ class Swarm:
                     a = math.atan2(d[1], d[0]) + self.rng.uniform(-0.5, 0.5)
                     start = (tx + math.cos(a) * k["from"], 0.0, tz + math.sin(a) * k["from"])
                     leave = start if k["leave_by"] == "run" else target    # 멧돼지는 온 쪽으로 달아난다
-                inst = Instance(load_model(k["model"]), start, 0.0, KINDS_SCALE[id(k)])
+                cls = BirdInstance if k.get("proc") else Instance
+                inst = cls(load_model(k["model"]), start, 0.0, KINDS_SCALE[id(k)])
                 self.critters.append(Critter(kind, inst, start, target, leave,
                                              day + self.rng.uniform(0.0, 0.45)))
 

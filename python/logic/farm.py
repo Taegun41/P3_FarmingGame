@@ -537,7 +537,9 @@ class Farm:
         return clock_text(self.minute)
 
     # 사건 날 (한 달 30일 중). 타임랩스의 날짜가 그날이 되면 연출한다 (24일까지: 연출이 30일 안에 끝나게)
-    EVENT_DAYS = {"pest": (2, 18), "rain": (3, 24), "bird": (12, 24), "beast": (11, 24)}
+    EVENT_DAYS = {"pest": (2, 18), "rain": (3, 24), "bird": (12, 24), "beast": (11, 24),
+                  "beast_away": (11, 24), "bird_away": (12, 24)}   # P3: 울타리에 막힌 멧돼지, 허수아비에 놀란 참새
+    BEAST_VISIT = 0.5      # P3: 이삭이 있는 달에 멧돼지가 울타리 안 논까지 노려 볼 확률 (막혀서 돌아감)
 
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.
@@ -551,7 +553,8 @@ class Farm:
         bird = rng.random() < p.get("birdChance", 0.3)       # 이번 달 참새 떼가 왔나 (이삭이 있는 칸만 피해)
         if self.force_events:
             rain = pest = bird = True
-        changed, hit = [], {"rain": [], "pest": [], "bird": [], "beast": []}
+        changed, hit = [], {"rain": [], "pest": [], "bird": [], "beast": [], "beast_away": [], "bird_away": []}
+        beast_visit = rng.random() < self.BEAST_VISIT        # P3: 이번 달 멧돼지가 울타리 안 논도 노려 봤나
         self.water_result = {"dry": 0, "wet": 0, "dead": 0}  # 이번 달 물 때문에 못 자란 칸, 죽은 칸
         self.last_rain = rain
         # 한 달 결산 (logic/report.py가 글로 만든다): 그달 초에 벼가 있던 칸 기준
@@ -593,8 +596,14 @@ class Farm:
                     hit["beast"].append(t.number)
                     rep["beast"] += t.crop.beast_last > 0
                     rep["beast_ears"] += t.crop.beast_last
-                if birds > 0:
+                ears = t.crop.counts()["ok"] > 0             # P3: 노릴 이삭이 있나 (막힌 동물 연출)
+                if not beast and beast_visit and ears:
+                    hit["beast_away"].append(t.number)       # 울타리에 막혀 돌아간다 (피해 없음)
+                if bird and t.crop.guarded and ears:
+                    hit["bird_away"].append(t.number)        # 허수아비를 보고 대부분 달아난다 (피해는 줄어든 확률로만)
+                elif birds > 0:
                     hit["bird"].append(t.number)
+                if birds > 0:
                     rep["bird"] += 1
                     rep["bird_open"] += not t.crop.guarded        # 허수아비가 지키지 않는 칸
                     rep["bird_ears"] += birds

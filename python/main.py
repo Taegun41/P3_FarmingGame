@@ -731,7 +731,23 @@ class Game:
         by_number = {t.number: t for t in self.farm.tiles}
         tiles = [by_number[n] for n in e["tiles"] if n in by_number]
         c = self.cam.target
-        self.swarm.spawn(e["kind"], tiles, day, (c[0], c[2]))
+        self.swarm.spawn(e["kind"], tiles, day, (c[0], c[2]),
+                         self.outside_fence if e["kind"] == "beast_away" else None)
+
+    def outside_fence(self, start, target):
+        """P3: where a boar coming from `start` toward `target` stops: just outside the fenced tiles on its way."""
+        d = start - target
+        d[1] = 0.0
+        n = np.linalg.norm(d)
+        if n < 1e-6:
+            return start
+        d /= n
+        for s in np.arange(0.0, n, 0.5):                 # walk back from the tile until we leave the fence
+            p = target + d * s
+            t = self.farm.tile_at(p[0], p[2])
+            if t is None or not t.fenced:
+                return target + d * min(n, s + 2.0)       # a couple of metres outside it
+        return start
 
     def event_text(self, month, e):
         day = min(MONTH_DAYS, e["day"])
@@ -744,6 +760,10 @@ class Game:
             return f"{month}월 {day}일: 참새 떼! 벼 {n}칸의 이삭을 쪼아 먹었어요"
         if e["kind"] == "beast":
             return f"{month}월 {day}일: 멧돼지! 울타리 밖 벼 {n}칸을 뜯어 먹었어요"
+        if e["kind"] == "beast_away":
+            return f"{month}월 {day}일: 멧돼지가 왔다가 울타리에 막혀 돌아갔어요"
+        if e["kind"] == "bird_away":
+            return f"{month}월 {day}일: 참새 떼가 허수아비에 놀라 대부분 달아났어요"
         return f"{month}월 {day}일: {e['kind']}"
 
     def focus(self):

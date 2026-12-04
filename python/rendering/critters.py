@@ -27,6 +27,11 @@ KINDS = {
               "go": 1.0, "stay": 1.0, "leave": 0.8, "leave_by": "run", "from": 22.0},
     "bird": {"model": "sparrow/sparrow.glb", "scale": 0.24, "fly": True, "proc": True,
              "go": 0.8, "stay": 1.0, "leave": 0.8, "leave_by": "fly", "from": 30.0},
+    # P3: 막힌 동물: 칸까지 가지 못하고 길의 stop 비율에서 멈칫했다가(stay) 온 쪽으로 달아난다(피해 없음)
+    "beast_away": {"model": "cube-pets/animal-hog.glb", "scale": 1.6, "fly": False, "stop": 0.5, "hover": 0.0,
+                   "go": 0.9, "stay": 0.6, "leave": 0.7, "leave_by": "run", "from": 22.0},
+    "bird_away": {"model": "sparrow/sparrow.glb", "scale": 0.24, "fly": True, "proc": True, "stop": 0.62, "hover": 4.5,
+                  "go": 0.7, "stay": 0.35, "leave": 0.6, "leave_by": "fly", "from": 30.0},
 }
 MAX_CRITTERS = 16
 FLY_HEIGHT = 14.0
@@ -96,18 +101,24 @@ class Critter:
         if t < go:                                       # 등장해서 칸으로
             s = smooth(t / go)
             p = self.start + (self.target - self.start) * s
-            if k["fly"]:                                 # 하늘에서 내려오는 곡선
-                p[1] = self.start[1] * (1 - s) ** 1.6
+            if k["fly"]:                                 # 하늘에서 내려오는 곡선 (막힌 참새는 hover 높이에서 멈춤)
+                p[1] = self.target[1] + (self.start[1] - self.target[1]) * (1 - s) ** 1.6
             inst.pos[:] = p
             inst.heading = heading_of(self.target - self.start)
             inst.scale = base
             self.play("run" if k["fly"] else "walk")
-        elif t < go + stay:                              # 칸 위에서 먹기
+        elif t < go + stay:                              # 칸 위에서 먹기 (막힌 동물: 멈칫하며 두리번)
             u = t - go
             inst.pos[:] = self.target
-            inst.heading = heading_of(self.target - self.start) + 0.4 * math.sin(u * 9.0)
+            if "stop" in k:
+                inst.heading = heading_of(self.target - self.start) + 0.9 * math.sin(u * 14.0)
+                if k["fly"]:
+                    inst.pos[1] = self.target[1] + 0.4 * math.sin(u * 30.0)   # 허공에서 퍼덕
+                self.play("run" if k["fly"] else "gesture-negative")   # 멧돼지: 고개를 젓는다
+            else:
+                inst.heading = heading_of(self.target - self.start) + 0.4 * math.sin(u * 9.0)
+                self.play("eat")
             inst.scale = base
-            self.play("eat")
         else:                                            # 떠남
             s = smooth((t - go - stay) / leave)
             if k["leave_by"] == "burrow":                # 애벌레: 땅속으로 들어가듯 작아진다
@@ -116,7 +127,7 @@ class Critter:
                 self.play("walk")
             else:                                        # 참새: 날아올라 멀어진다 / 멧돼지: 땅 위로 달아난다
                 p = self.target + (self.leave - self.target) * s
-                p[1] = self.leave[1] * s ** 0.7
+                p[1] = self.target[1] + (self.leave[1] - self.target[1]) * s ** 0.7
                 inst.pos[:] = p
                 inst.heading = heading_of(self.leave - self.target)
                 inst.scale = base
@@ -161,7 +172,7 @@ class Swarm:
             kit = k["model"].split("/")[0]
             KINDS_SCALE[id(k)] = k["scale"] * scene.kit_scale.get(kit, 1.0)
 
-    def spawn(self, kind, tiles, day, center):
+    def spawn(self, kind, tiles, day, center, stop_at=None):
         """kind 사건: tiles(Tile 목록) 쪽으로 동물을 보낸다. center: 논 가운데 (애벌레가 바깥에서 오도록)."""
         k = KINDS.get(kind)
         if k is None or not tiles:
@@ -186,6 +197,15 @@ class Swarm:
                     a = math.atan2(d[1], d[0]) + self.rng.uniform(-0.5, 0.5)
                     start = (tx + math.cos(a) * k["from"], 0.0, tz + math.sin(a) * k["from"])
                     leave = start if k["leave_by"] == "run" else target    # 멧돼지는 온 쪽으로 달아난다
+                if "stop" in k:                                             # P3: 막힌 동물은 중간에서 멈춘다
+                    st = np.array(start, float)
+                    if stop_at is not None:                                 # 울타리 바로 바깥 (main.py가 농장을 보고 정함)
+                        target = tuple(stop_at(st, np.array(target, float)))
+                    else:
+                        target = tuple(st + (np.array(target, float) - st) * k["stop"])
+                    target = (target[0], k["hover"], target[2])
+                    if not k["fly"]:
+                        leave = start                                       # 온 쪽으로 달아난다
                 cls = BirdInstance if k.get("proc") else Instance
                 inst = cls(load_model(k["model"]), start, 0.0, KINDS_SCALE[id(k)])
                 self.critters.append(Critter(kind, inst, start, target, leave,

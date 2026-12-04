@@ -266,6 +266,18 @@ class Game:
             self.renderer.upload(inst.model)
         self.everything += extra
         self.ranges = [i for i in extra if hasattr(i.model, "season_images")]   # P3: mountains change color by season
+        # P3 (W10): static batching for the village too. The Starter Pack town and the road pieces never move,
+        # so they are merged once into a few meshes per material (8 angle chunks, still frustum-culled).
+        # The original instances stay in scene.props for collisions and picking; F10 swaps them back to compare.
+        self.village_props, self.village_batch, self.village_batching = [], [], False
+        if self.areas and "village" in self.areas:
+            vp = [i for i in scene.props if i.animator is None and self.area_of(i.pos) == "village"]
+            if vp:
+                self.village_props = vp
+                self.village_batch = build_batches(vp, self.areas["village"]["center"], 8, "village")
+                for inst in self.village_batch:
+                    self.renderer.upload(inst.model)
+                self.set_village_batching(True)
 
         self.tool = 0                            # P3: selected hotbar slot (0..3)
         self.hotbar = [None] * HOTBAR_N          # P3: item key per slot, the player fills it from the inventory
@@ -332,6 +344,14 @@ class Game:
     BUS_FADE = 0.6          # s, fog in; the same time again to fog out
     BUS_MINUTES = 60        # P3: the clock moves on while riding
     BUS_FOG = 0.5           # fog density at the darkest moment (the screen is all fog)
+
+    def set_village_batching(self, on):
+        """P3 (W10): draw the merged village meshes (on) or the original pieces one by one (off)."""
+        ids = {id(i) for i in self.village_props} | {id(i) for i in self.village_batch}
+        self.everything = ([i for i in self.everything if id(i) not in ids]
+                           + (self.village_batch if on else self.village_props))
+        self.village_batching = on
+        self.static_ver = getattr(self, "static_ver", 0) + 1     # the cached static list must be rebuilt
 
     def area_of(self, p):
         if not self.areas:
@@ -2498,9 +2518,13 @@ def main():
                     game.culling = not game.culling
                 elif e.key == pygame.K_F4:                    # P3: pixel-art post-process on/off
                     game.pixel_on = not game.pixel_on
-                elif e.key == pygame.K_F10 and game.farm_view:   # P3: farm chunk batching on/off (fps comparison)
-                    game.farm_view.batching = not game.farm_view.batching
-                    game.say(f"농장 덩어리 배칭 {'켬' if game.farm_view.batching else '끔'}")
+                elif e.key == pygame.K_F10:                   # P3: static batching on/off, farm and village (fps comparison)
+                    on = not game.village_batching if game.village_props else not game.farm_view.batching
+                    if game.farm_view:
+                        game.farm_view.batching = on
+                    if game.village_props:
+                        game.set_village_batching(on)
+                    game.say(f"정적 배칭(농장 덩어리·마을) {'켬' if on else '끔'}")
                 elif e.key == pygame.K_F5:                    # P3: toon shading on/off
                     game.renderer.toon = not game.renderer.toon
                 elif e.key == pygame.K_F6 and game.meter is not None:   # P3: measured sunlight per tile

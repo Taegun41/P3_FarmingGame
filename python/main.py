@@ -776,7 +776,9 @@ class Game:
         shop = self.current_shop()
         if shop is None:
             return
+        debt_before = self.economy.debt
         msg, then = shoplib.choose(shop, k, self.items["items"], self.inventory, self.economy)
+        paid_off = debt_before > 0 and self.economy.debt == 0     # P3: the last won of the debt
         if then == "land":
             self.open_land_map()
             return
@@ -786,6 +788,48 @@ class Game:
             return
         self.say(msg)
         self.sound.play("select")
+        if paid_off:                             # P3: close the window and celebrate (the message says it too)
+            self.shop_open = False
+            self.start_cheer()
+
+    # -- P3: all debt repaid -> the player turns to the camera, hops three times and nods "yes" ----------------
+    CHEER_HOPS, CHEER_HOP_T, CHEER_HOP_H = 3, 0.42, 0.55      # hops, seconds per hop, metres high
+
+    def start_cheer(self):
+        p = self.player
+        self.cheer = {"t": 0.0, "y": float(p.inst.pos[1]), "hop": -1}
+        eye = self.cam.eye
+        p.inst.heading = heading_of(np.array([eye[0] - p.pos[0], 0.0, eye[2] - p.pos[2]]))
+        p.look_at = None
+        p.emote = 1e9                                          # hold our own clips until the cheer ends
+        self.say("빚을 다 갚았다!! 이제 이 땅은 온전히 내 거야!", 3.5)
+
+    def update_cheer(self, dt, moving):
+        c = getattr(self, "cheer", None)
+        if c is None:
+            return
+        p, hop_end = self.player, self.CHEER_HOPS * self.CHEER_HOP_T
+        c["t"] += dt
+        t = c["t"]
+        if moving or t >= hop_end + 1.6:                        # walking away (or the end) stops it
+            p.inst.pos[1] = c["y"]
+            p.emote = 0.0
+            self.cheer = None
+            return
+        if t < hop_end:                                        # hops: a parabola per hop, the jump pose in the air
+            k, u = int(t / self.CHEER_HOP_T), (t % self.CHEER_HOP_T) / self.CHEER_HOP_T
+            p.inst.pos[1] = c["y"] + self.CHEER_HOP_H * 4 * u * (1 - u)
+            if k != c["hop"]:
+                c["hop"] = k
+                if p.anim.has("jump"):
+                    p.anim.play("jump", fade=0.05, loop=False, restart=True)
+                self.sound.play("bounce", tuple(p.pos), 0.8)
+        else:                                                  # landed: nod "yes" twice
+            p.inst.pos[1] = c["y"]
+            if c["hop"] != "yes":
+                c["hop"] = "yes"
+                if p.anim.has("emote-yes"):
+                    p.anim.play("emote-yes", fade=0.1, loop=True, restart=True)
 
     # -- the realtor's farm map (P3): a 2D grid of the farm, click tiles to select, Enter to buy ---------
     LAND_CELL = 17
@@ -1472,6 +1516,7 @@ class Game:
             move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening, fishing
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
+        self.update_cheer(dt, bool(np.linalg.norm(move) > 1e-6))   # P3: debt-free celebration
         self.keep_in_area()                           # P3: areas are separate places
         if self.farm and not self.riding and self.sleep is None and self.intro is None and self.bus_t is None:
             step = float(np.hypot(*(self.player.pos - before)[[0, 2]]))

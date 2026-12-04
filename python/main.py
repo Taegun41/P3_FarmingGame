@@ -498,24 +498,53 @@ class Game:
             self.start_dialog(npc)
         elif self.near_house():
             self.start_sleep()
-        elif self.target_corner is not None:     # P3: holding a scarecrow: put it up or pull it out
-            ok, msg, _ = self.farm.place_or_take(self.target_corner, self.held_scarecrow())
-            if ok:
-                self.sync_scarecrows()
-                self.sound.play("tool_seed", self.player.pos)
-            self.say(msg)
+        elif self.target_corner is not None or self.target_edge is not None:   # P3: E = put up (like a left click)
+            self.build(take=False)
         elif self.fish_spot is not None:         # P3: holding the rod at the lake: cast
             self.start_fishing(self.fish_spot)
-        elif self.target_edge is not None:       # P3: holding a fence: put it up on the edge or pull it out
-            ok, msg = self.farm.place_or_take_fence(self.target_edge, self.held_key())
-            if ok:
-                self.sync_fences()
-                self.sound.play("tool_hoe", self.player.pos)
-            self.say(msg)
         elif self.target_tile is not None:
             self.start_swing(self.target_tile, self.held_key() or "")
         else:
             self.player.wave()
+
+    # -- P3: scarecrows and fences go where the mouse points (within BUILD_REACH m of the player) ----------
+    BUILD_REACH = 4.5
+
+    def mouse_ground(self):
+        """The ground point under the mouse, or None if it is farther than BUILD_REACH from the player."""
+        mx, my = pygame.mouse.get_pos()
+        o, d = mouse_ray(mx, my, W, H, self.cam.view(), self.cam.proj(W / H))
+        t = ray_ground(o, d)
+        if t is None:
+            return None
+        p = o + d * t
+        return p if math.hypot(p[0] - self.player.pos[0], p[2] - self.player.pos[2]) <= self.BUILD_REACH else None
+
+    def build(self, take):
+        """Left click / E puts a scarecrow or fence up on the empty spot under the mouse,
+        right click (take) pulls out the one that is there."""
+        if self.target_corner is not None:
+            c = self.target_corner
+            if (c in self.farm.scarecrows) != take:
+                return
+            ok, msg, _ = self.farm.place_or_take(c, self.held_scarecrow())
+            if ok:
+                self.sync_scarecrows()
+                self.sound.play("tool_seed", self.player.pos)
+            self.say(msg)
+        elif self.target_edge is not None:
+            e = self.target_edge
+            if (e in self.farm.fences) != take:
+                return
+            ok, msg = self.farm.place_or_take_fence(e, self.held_key())
+            if ok:
+                self.sync_fences()
+                self.sound.play("tool_hoe", self.player.pos)
+            self.say(msg)
+
+    def build_hint(self, ok_msg, there):
+        """The farm's 'E: ...' text with the mouse buttons: right click pulls out, left click / E puts up."""
+        return ok_msg.replace("E:", "우클릭:") if there else ok_msg.replace("E:", "좌클릭 / E:")
 
     def near_house(self):
         hs = self.house
@@ -1177,6 +1206,13 @@ class Game:
             self.stuck = 0.0
             self.sound.play("move")
             return
+        if self.target_corner is not None or self.target_edge is not None:   # P3: left click = put up
+            self.build(take=False)
+            return
+        t = self.target_tile                          # P3: left click on a tile the held tool can work = swing
+        if t is not None and self.held_key() and self.farm.check(t, self.held_key())[0]:
+            self.start_swing(t, self.held_key())
+            return
         o, d = mouse_ray(mx, my, W, H, self.cam.view(), self.cam.proj(W / H))
         best, best_t = None, math.inf
         for inst in self.pickable:
@@ -1249,12 +1285,18 @@ class Game:
         self.target_tile = self.target_corner = self.target_edge = None
         self.fish_spot = self.fish_target() if self.fishing is None and self.bus_t is None else None
         if self.farm and self.bus_t is None and self.sleep is None and self.area in (None, "farm"):
-            if self.holding_scarecrow():          # P3: a scarecrow goes on a corner, not on a tile
-                self.target_corner = self.farm.corner_target(self.player.pos, self.player.inst.heading)
-            elif self.holding_fence():            # P3: a fence goes on an edge between two tiles
-                self.target_edge = self.farm.edge_target(self.player.pos, self.player.inst.heading)
-            else:
-                self.target_tile = self.farm.target(self.player.pos, self.player.inst.heading)
+            if self.holding_scarecrow() or self.holding_fence():   # P3: the spot under the mouse, if near
+                p = self.mouse_ground()
+                if p is not None and self.holding_scarecrow():     # a scarecrow goes on a corner
+                    self.target_corner = self.farm.corner_at(p[0], p[2])
+                elif p is not None:                                # a fence goes on an edge between two tiles
+                    self.target_edge = self.farm.edge_at(p[0], p[2])
+            else:                                 # P3: tools work on the tile under the mouse (or pull out a fence)
+                p = self.mouse_ground()
+                if p is not None:
+                    self.target_corner, self.target_edge = self.farm.removable_at(p[0], p[2])
+                    if self.target_corner is None and self.target_edge is None:
+                        self.target_tile = self.farm.tile_at(p[0], p[2])
         for n in self.npcs:
             n.update(dt)
         if self.farm and self.sleep is None and self.intro is None:   # P3: the sun follows the clock
@@ -1279,14 +1321,16 @@ class Game:
         elif self.bus_t is None and self.near_house():
             self.hint = "E: 잠자기 (한 달 지나기)"
         elif self.target_corner is not None:
-            self.hint = self.farm.check_corner(self.target_corner, self.held_scarecrow())[1]
+            self.hint = self.build_hint(self.farm.check_corner(self.target_corner, self.held_scarecrow())[1],
+                                        self.target_corner in self.farm.scarecrows)
         elif self.fishing is not None:
             self.hint = ("Space / 클릭을 눌러 초록 칸으로 물고기를 잡아라" if self.fishing["phase"] == "game"
                          else "" if self.fishing["phase"] == "reel" else "E: 챔질 / 낚싯줄 감기")   # same before and at the bite
         elif self.fish_spot is not None:
             self.hint = f"E: 낚싯대 던지기 ({self.farm.work_cost(self.FISH_MIN)}분)" if not self.farm.tired else TIRED
         elif self.target_edge is not None:
-            self.hint = self.farm.check_edge(self.target_edge, self.held_key())[1]
+            self.hint = self.build_hint(self.farm.check_edge(self.target_edge, self.held_key())[1],
+                                        self.target_edge in self.farm.fences)
         elif self.target_tile is not None:
             self.hint = f"[{self.target_tile.number}번] " + self.farm.check(self.target_tile, self.held_key() or "")[1]
         else:
@@ -2196,6 +2240,9 @@ def main():
                 game.land_motion(*e.pos)
             elif e.type == pygame.MOUSEBUTTONUP and e.button == 1 and game.land_open:
                 game.land_release()
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 3:   # P3: right click pulls out a fence / scarecrow
+                if not (game.shop_open or game.inv_open or game.dialog is not None or game.report is not None):
+                    game.build(take=True)
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                 press, dragged = e.pos, 0
                 if game.drag_start(*e.pos):                  # P3: an item picked up from the hotbar/inventory

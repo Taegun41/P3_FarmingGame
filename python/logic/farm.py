@@ -96,6 +96,7 @@ class Farm:
     def __init__(self, cfg, crops=None, inventory=None):
         """crops = data/crops.json (벼 수치). inventory = logic.inventory.Inventory (볍씨·벼). cfg = farm.json의 "farm":
         origin, tile, cols, rows: 격자 / plots: 처음부터 정리된 논 [x0, z0, x1, z1]
+        houseLot: 울타리 안에서 칸을 두지 않는 집터들 / yardWild: 울타리 안 마당의 [x, z, "tree"|"rock"|"grass"]
         fence: 울타리 [x0, z0, x1, z1] (그 안에서 plots 밖은 마당이라 칸 없음)
         exclude: 칸을 두지 않을 사각형들 (호수, 도로) / lake도 자동으로 제외
         wild: {"grass": 0.55, "rock": 0.30, "tree": 0.15} / noTreeNear: [[x, z, r], ...]"""
@@ -121,9 +122,14 @@ class Farm:
                     continue
                 if plots and inside(plots, cx, cz):
                     state, fenced = CLEARED, True
-                elif fence and inside(fence, cx, cz):
-                    self.yard.add((i, j))                      # 울타리 안 마당(집 앞, 둘레): 칸은 없지만 내 땅
-                    continue
+                elif fence and inside(fence, cx, cz):          # P3: 울타리 안 마당도 내 땅 칸 (집터만 빼고)
+                    if any(inside(r, cx, cz) for r in cfg.get("houseLot", [])):
+                        self.yard.add((i, j))                  # 집이 선 자리: 칸은 없지만 내 땅
+                        continue
+                    state, fenced = CLEARED, True
+                    for x, z, kind in cfg.get("yardWild", []):   # 마당의 나무·바위·풀은 처음부터 치울 거리
+                        if x0 <= x < x0 + self.size and z0 <= z < z0 + self.size:
+                            state = {"tree": WILD_TREE, "rock": WILD_ROCK}.get(kind, WILD_GRASS)
                 else:
                     u, state, fenced = rng.random() * total, WILD_GRASS, False
                     for kind, p in kinds:
@@ -309,6 +315,32 @@ class Farm:
         if e[0] == "v" and 0 <= i <= self.cols and 0 <= j < self.rows:
             return e
         return None
+
+    def edge_at(self, x, z):
+        """P3 마우스: 땅의 점 (x, z)에서 가장 가까운 변 (격자 밖이면 None)."""
+        fx, fz = (x - self.ox) / self.size, (z - self.oz) / self.size
+        if abs(fx - round(fx)) < abs(fz - round(fz)):       # 세로 선(x = 일정)이 더 가깝다
+            e = ("v", round(fx), math.floor(fz))
+            return e if 0 <= e[1] <= self.cols and 0 <= e[2] < self.rows else None
+        e = ("h", math.floor(fx), round(fz))
+        return e if 0 <= e[1] < self.cols and 0 <= e[2] <= self.rows else None
+
+    def removable_at(self, x, z, near=0.6):
+        """P3 마우스(아무거나 들고 있을 때): 점 가까이 서 있는 허수아비 교점이나 울타리 변. (교점, 변), 없으면 None."""
+        c = self.corner_at(x, z)
+        cx, cz = self.corner_xz(c)
+        if c in self.scarecrows and math.hypot(x - cx, z - cz) < near + 0.3:
+            return c, None
+        e = self.edge_at(x, z)
+        if e in self.fences:
+            (x0, z0), _ = self.edge_xz(e)
+            if abs((x - x0) if e[0] == "v" else (z - z0)) < near:
+                return None, e
+        return None, None
+
+    def corner_at(self, x, z):
+        """P3 마우스: 땅의 점 (x, z)에서 가장 가까운 교점."""
+        return round((x - self.ox) / self.size), round((z - self.oz) / self.size)
 
     def edge_xz(self, e):
         """변의 두 끝점 ((x0, z0), (x1, z1))."""

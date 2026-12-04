@@ -211,3 +211,28 @@ class StakeModel(PlaneModel):
         self.meshes = [prims]
         allp = np.vstack([p.position for p in prims])
         self.bounds = (allp.min(0), allp.max(0))
+
+
+class SprinklerModel(PlaneModel):
+    """P3 스프링클러: 땅에 박힌 파이프 + 머리 + 좌우로 뻗은 분사 팔 (코드로 만든 메시).
+    main.py가 머리를 빙글빙글 돌리고(heading), 물줄기는 선으로 따로 그린다."""
+
+    HEAD_Y = 0.72
+
+    def __init__(self, seed=13):
+        super().__init__(1.0, (1.0, 1.0, 1.0))
+        m = Mesh(1.0)
+        m.ridge(-0.05, 0.05, 0.0, 0.1, 0.1, 0.0, 0.62)                  # 파이프
+        m.ridge(-0.13, 0.13, 0.0, 0.26, 0.2, 0.0, 0.08)                  # 땅에 닿는 받침
+        m.ridge(-0.1, 0.1, 0.0, 0.2, 0.16, 0.6, 0.1)                     # 머리
+        m.ridge(-0.34, 0.34, 0.0, 0.05, 0.05, self.HEAD_Y - 0.03, 0.05)  # 분사 팔 (동서로)
+        for sx in (-1, 1):                                               # 팔 끝 노즐
+            m.ridge(sx * 0.34 - 0.04, sx * 0.34 + 0.04, 0.0, 0.08, 0.06, self.HEAD_Y - 0.04, 0.08)
+        self.name = "sprinkler"
+        self.materials = [{"name": "sprinkler-metal", "color": np.ones(4, np.float32),
+                           "image": ("rgba", "sprinkler-metal",
+                                     noise_texture((112, 128, 136), (86, 100, 108), (150, 164, 170), seed))}]
+        prims = [m.primitive(0)]
+        self.meshes = [prims]
+        allp = np.vstack([p.position for p in prims])
+        self.bounds = (allp.min(0), allp.max(0))

@@ -247,6 +247,8 @@ class Farm:
         if nxt == PLANTED and "rice" in self.crops:          # 모심기: 칸마다 벼 L-시스템을 만든다
             tile.crop = RiceCrop(self.crops["rice"], seed=tile.number * 7919 + 17)
             tile.crop.plant(tile.sunlight)
+            tile.state = PLANTED
+            self.sprinkle()                                  # P3: 스프링클러 범위면 바로 물이 찬다
         if tile.state == RIPE and tile.crop is not None:     # 수확: 문자열에서 이삭을 센다 (P2 harvest)
             c = tile.crop.counts()
             for k in self.harvested:
@@ -282,6 +284,24 @@ class Farm:
         """교점 c, 반경 r이 지키는 칸 좌표 (i, j) 목록."""
         return [(i, j) for i in range(c[0] - r, c[0] + r) for j in range(c[1] - r, c[1] + r)]
 
+    def is_sprinkler(self, kind):
+        """P3: 스프링클러도 허수아비처럼 교점에 세우지만 참새는 막지 않고 둘레 논에 물을 준다."""
+        return bool(self.items.get(kind, {}).get("scarecrow", {}).get("sprinkler"))
+
+    def sprinkle(self):
+        """P3 스프링클러: 둘레(2r x 2r칸)의 모 심은 논이 물 부족이면 정상으로. 바뀐 칸 목록을 돌려준다.
+        물이 넘치는 칸은 그대로(더 넣지 않는다). 세울 때, 모를 심을 때, 아침에 깰 때 부른다."""
+        out = []
+        for c, k in self.scarecrows.items():
+            if not self.is_sprinkler(k):
+                continue
+            for key in self.covered(c, self.radius(k)):
+                t = self.grid.get(key)
+                if t is not None and t.state == PLANTED and t.crop is not None and t.moist == DRY:
+                    t.moist = OK
+                    out.append(t)
+        return out
+
     def factor(self, kind):
         """허수아비가 참새 피해 확률에 곱하는 배율 (items.json "scarecrow" "factor", 없으면 crops.json 기본값)."""
         return self.items.get(kind, {}).get("scarecrow", {}).get("factor")
@@ -289,7 +309,7 @@ class Farm:
     def guarded(self, tile):
         """이 칸을 지키는 허수아비들 중 가장 센 배율 (지키는 허수아비가 없으면 None)."""
         fs = [self.factor(k) or self.crops.get("rice", {}).get("prob", {}).get("scarecrowFactor", 0.2)
-              for c, k in self.scarecrows.items()
+              for c, k in self.scarecrows.items() if not self.is_sprinkler(k)
               if tile.i in range(c[0] - self.radius(k), c[0] + self.radius(k)) and
               tile.j in range(c[1] - self.radius(k), c[1] + self.radius(k))]
         return min(fs) if fs else None
@@ -308,6 +328,8 @@ class Farm:
             return False, TIRED
         name = self.items.get(kind, {}).get("name", "허수아비")
         r = self.radius(kind)
+        if self.is_sprinkler(kind):
+            return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 물 주기, {self.work_cost(self.PLACE_MIN)}분)"
         f = self.factor(kind)
         weak = ", 약하게" if f and f > self.crops.get("rice", {}).get("prob", {}).get("scarecrowFactor", 0.2) else ""
         return True, f"E: {name} 세우기 ({2 * r}x{2 * r}칸 보호{weak}, {self.work_cost(self.PLACE_MIN)}분)"
@@ -325,6 +347,7 @@ class Farm:
         self.inventory.take(kind, 1)
         self.scarecrows[c] = kind
         self.spend(self.work_cost(self.PLACE_MIN))
+        self.sprinkle()                                      # P3: 스프링클러는 세우자마자 물을 준다
         return True, f"{self.items.get(kind, {}).get('name', '허수아비')}를 세웠어요. 지금 {self.now()}", kind
 
     # -- 울타리: 칸과 칸 사이의 변에 세운다 ------------------------------------------
@@ -609,6 +632,7 @@ class Farm:
                     m = OK if u < odds[0] + odds[1] else WET
                 t.moist = m
                 out.append(t)
+        self.sprinkle()                                      # P3: 스프링클러 범위의 마른 논은 아침에 물이 찬다
         return out
 
     def count(self, state):

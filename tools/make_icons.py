@@ -1,4 +1,4 @@
-"""P3: 아이콘이 없는 물건(울타리, 울타리 문, 허수아비 3종, 물고기, 지지대)의 32 px 아이콘을 3D 모델에서 만든다.
+"""P3: 아이콘이 없는 물건(울타리, 울타리 문, 허수아비 3종, 물고기, 지지대, 스프링클러)의 32 px 아이콘을 3D 모델에서 만든다.
 모델을 비스듬히 위에서 소프트웨어로 그리고(z 버퍼, 람베르트 음영, 텍스처) 28 px로 줄여 진한 외곽선을 두른다.
 실행: python 폴더에서 python ../tools/make_icons.py -> assets/ui/icons/models/*.png"""
 import sys, io, math, numpy as np
@@ -83,7 +83,9 @@ _items = json.load(open('data/items.json', encoding='utf-8'))['items']
 jobs += [(k, gltf.Model(M + 'cube-pets/animal-fish.glb'), 70, tuple(v['fish']['tint']))
          for k, v in _items.items() if 'fish' in v]
 from rendering.paddy import StakeModel                            # 지지대: 코드로 만든 말뚝 + 끈, 나무색으로
-jobs += [('stake', StakeModel(1.4), 35, (0.62, 0.43, 0.24))]
+from rendering.paddy import SprinklerModel
+jobs += [('stake', StakeModel(1.4), 35, (0.62, 0.43, 0.24)),
+         ('sprinkler', SprinklerModel(), 30, (0.55, 0.66, 0.74))]
 import os
 OUT = '../assets/ui/icons/models/'
 os.makedirs(OUT, exist_ok=True)

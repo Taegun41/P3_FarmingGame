@@ -14,6 +14,7 @@
                                                { "kind": "buy", "item": "fence", "n": 10 },
                                                { "kind": "buy", "item": "fence_gate", "n": 1 },
                                                { "kind": "buy", "item": "stake", "n": 5 },
+                                               { "kind": "buy", "item": "sprinkler", "n": 1 },
                                                { "kind": "soon", "label": "비닐하우스 재료" } ] },
   "mart":    { "title": "동네 슈퍼", "entries": [ { "kind": "soon", "label": "도시락" },
                                                   { "kind": "buy", "item": "fishing_rod", "n": 1, "once": true } ] },

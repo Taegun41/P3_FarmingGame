@@ -44,7 +44,7 @@ from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import boxes_of, cull
 from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_forest, fence_piece, fit
-from rendering.paddy import PaddyModel
+from rendering.paddy import PaddyModel, SprinklerModel
 from rendering.hud import UI_DIR, Hud
 from rendering.mountains import MountainRange, MountainRing
 from rendering.pixelate import PixelPass
@@ -543,6 +543,9 @@ class Game:
             ok, msg, _ = self.farm.place_or_take(c, self.held_scarecrow())
             if ok:
                 self.sync_scarecrows()
+                for t in self.farm.tiles:                # P3: a new sprinkler waters the dry paddies at once
+                    if t.state == "planted":
+                        self.farm_view.refresh(t)
                 self.sound.play("tool_seed", self.player.pos)
             self.say(msg)
         elif self.target_edge is not None:
@@ -1054,6 +1057,42 @@ class Game:
             self.fish_models[key] = Instance(m, (0, -10, 0), 0.0, info["size"] / (hi[1] - lo[1]))
         return self.fish_models[key]
 
+    # P3 sprinkler spray: water keeps flying out of the two nozzles of the turning arm. Each drop leaves the
+    # nozzle in the direction the arm pointed WHEN it left and flies a parabola for FLIGHT s, so the drops in
+    # the air trace a curving spiral behind the turning arm and keep moving outward (not a rigid line).
+    # Drop k of N is at age (t + k/N * FLIGHT) mod FLIGHT; all sprinklers' drops are one GL_LINES call.
+    SPRAY_R, SPRAY_UP, SPRAY_TURN = 3.0, 1.1, 2.4      # m reach, m rise, rad/s
+    SPRAY_FLIGHT, SPRAY_DROPS = 0.9, 16                 # s in the air, drops per nozzle
+
+    def spray_point(self, head, a, s):
+        """Where a drop that left at angle a is after the fraction s (0..1) of its flight."""
+        d = np.array([math.cos(a), 0.0, -math.sin(a)])
+        return head + d * (self.SPRAY_R * s) + np.array([0.0, self.SPRAY_UP * 4 * s * (1 - s) - head[1] * s * s, 0.0])
+
+    def draw_sprinklers(self, view, proj):
+        if not self.farm or self.area not in (None, "farm") or self.sleep is not None:
+            return
+        sprinklers = [(c, inst) for c, (inst, _) in self.scare_insts.items()
+                      if self.items["items"][self.farm.scarecrows[c]]["scarecrow"].get("sprinkler")]
+        if not sprinklers:
+            return
+        t = time.perf_counter()
+        segs = []
+        for n, (c, inst) in enumerate(sprinklers):
+            a0 = t * self.SPRAY_TURN + n * 1.3
+            inst.heading = a0                           # the arm turns
+            x, z = self.farm.corner_xz(c)
+            head = np.array([x, SprinklerModel.HEAD_Y * inst.scale, z])
+            for side in (0.0, math.pi):                # two nozzles at the ends of the arm
+                tip = head + np.array([math.cos(a0 + side), 0.0, -math.sin(a0 + side)]) * 0.34 * inst.scale
+                for k in range(self.SPRAY_DROPS):
+                    age = (t + k / self.SPRAY_DROPS * self.SPRAY_FLIGHT + n * 0.37) % self.SPRAY_FLIGHT
+                    s = age / self.SPRAY_FLIGHT
+                    a = a0 + side - age * self.SPRAY_TURN          # the direction when this drop left
+                    ln = 0.05 + 0.04 * (1 - s)                     # drops stretch near the nozzle
+                    segs += [self.spray_point(tip, a, s), self.spray_point(tip, a, min(1.0, s + ln))]
+        self.renderer.draw_shapes(segs, GL_LINES, view, proj, (0.62, 0.84, 1.0), depth=True)
+
     def draw_fishing_line(self, view, proj):
         f = self.fishing
         if f is None:
@@ -1222,7 +1261,8 @@ class Game:
         self.tool = k % HOTBAR_N
 
     def holding_scarecrow(self):
-        return (self.held_key() or "").startswith("scarecrow")
+        """P3: anything put up on a tile corner: scarecrows and the sprinkler (items.json "scarecrow" block)."""
+        return "scarecrow" in self.items["items"].get(self.held_key() or "", {})
 
     def held_scarecrow(self):
         """The scarecrow in hand, or None if it is not a scarecrow or none is left."""
@@ -1283,7 +1323,12 @@ class Game:
             if c in self.scare_insts:
                 continue
             sc = self.items["items"][kind]["scarecrow"]
-            model = load_model(sc["model"])
+            if sc.get("sprinkler"):                      # P3: the sprinkler is a mesh made in code
+                if not hasattr(self, "sprinkler_model"):
+                    self.sprinkler_model = SprinklerModel()
+                model = self.sprinkler_model
+            else:
+                model = load_model(sc["model"])
             lo, hi = model.bounds
             k = sc["height"] / (hi[1] - lo[1])
             x, z = self.farm.corner_xz(c)
@@ -1586,7 +1631,8 @@ class Game:
             x0, z0, x1, z1 = t.bounds()
             self.renderer.draw_boxes([(np.array([x0, 0.0, z0]), np.array([x1, 0.15, z1]))], view, proj,
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
-        self.draw_fishing_line(view, proj)            # P3: fishing line and splash rings
+        self.draw_fishing_line(view, proj)
+        self.draw_sprinklers(view, proj)              # P3: turning heads and arcs of water            # P3: fishing line and splash rings
         if self.sleep is not None and self.sleep["phase"] == "days":   # P3: rain streaks over the paddies
             self.rain.draw(self.renderer, view, proj, self.sleep["vday"])
         if self.pixel_on:                             # P3: scale up with colour steps and outlines

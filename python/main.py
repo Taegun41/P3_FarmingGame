@@ -276,6 +276,7 @@ class Game:
         self.inv_open = False                    # P3: inventory window (I)
         self.land_open = False                   # P3: the realtor's farm map (click tiles to buy)
         self.land_sel = set()                    # selected tiles (i, j)
+        self.land_drag = None                    # P3: rectangle being dragged on the map {a, b, remove}
         self.debug_overlay = True                # P3 debug (F2): tile numbers, position, compass, counts
         self.culling = True                      # P3 (F3): view-frustum and shadow culling, for fps comparison
         self.counts = (0, 0, 0)                  # drawn in main pass, shadow pass, candidates
@@ -399,11 +400,37 @@ class Game:
         self.player.inst.heading = heading_of(npc.pos - self.player.pos)   # face each other
         npc.face(self.player.pos)
         self.walk_target = None
-        self.dialog = {"npc": npc, "lines": npc.next_lines(), "i": 0, "intro": npc.talks == 1 and bool(npc.intro)}
+        lines = npc.next_lines()
+        self.dialog = {"npc": npc, "lines": lines, "i": 0, "intro": npc.talks == 1 and bool(npc.intro),
+                       "choices": npc.choices()}         # P3: questions to pick after the first line
         self.sound.play("select")
+
+    def asking(self):
+        """P3: the dialog is at its last line and waits for a question to be picked."""
+        dg = self.dialog
+        return dg is not None and dg.get("choices") and dg["i"] == len(dg["lines"]) - 1
+
+    def choose_topic(self, k):
+        dg = self.dialog
+        if not self.asking() or not 0 <= k < len(dg["choices"]):
+            return
+        t = dg["choices"][k]
+        dg["lines"], dg["i"], dg["choices"] = list(t.get("a") or ["..."]), 0, None
+        self.sound.play("select")
+
+    def choice_rects(self):
+        """[(x, y, w, h)] of the questions in the dialog box (see draw_dialog)."""
+        x, y, w, hh = self.dialog_rect()
+        return [(x + 40, y + 86 + 34 * k, w - 80, 30) for k in range(len(self.dialog["choices"]))]
+
+    def dialog_rect(self):
+        extra = 34 * len(self.dialog["choices"]) + 10 if self.asking() else 0
+        return 140, H - 200 - extra, W - 280, 150 + extra
 
     def advance_dialog(self):
         dg = self.dialog
+        if self.asking():                        # pick a question first (click or number key)
+            return
         dg["i"] += 1
         if dg["i"] < len(dg["lines"]):
             return
@@ -651,21 +678,64 @@ class Game:
     def open_land_map(self):
         if not self.farm:
             return
-        self.shop_open, self.land_open, self.land_sel = False, True, set()
+        self.shop_open, self.land_open, self.land_sel, self.land_drag = False, True, set(), None
+
+    LAND_PANEL = 220                             # P3: the column right of the map (count, price, buttons)
 
     def land_rect(self):
         f, c = self.farm, self.LAND_CELL
         w, h = f.cols * c, f.rows * c
-        return (W - w) / 2, (H - h) / 2 + 10, c
+        return (W - w - self.LAND_PANEL) / 2, (H - h) / 2 + 10, c
 
-    def land_click(self, mx, my):
+    def land_buttons(self):
+        """{"buy" | "close": (x, y, w, h)} in the right column of the map window."""
+        x0, y0, c = self.land_rect()
+        bx = x0 + self.farm.cols * c + 30
+        by = y0 + self.farm.rows * c - 110
+        return {"buy": (bx, by, self.LAND_PANEL - 50, 44), "close": (bx, by + 56, self.LAND_PANEL - 50, 44)}
+
+    def land_cell(self, mx, my):
         x0, y0, c = self.land_rect()
         i, j = int((mx - x0) // c), int((my - y0) // c)
-        t = self.farm.grid.get((i, j))
-        if t is None or not self.farm.for_sale(t):
+        return (i, j) if 0 <= i < self.farm.cols and 0 <= j < self.farm.rows else None
+
+    # P3: mouse on the realtor's map: press on a tile and drag = a rectangle of tiles (added, or taken off the
+    # selection when the first tile was already chosen); a click is a 1 x 1 rectangle. The camera never turns here.
+    def land_press(self, mx, my):
+        for name, (bx, by, bw, bh) in self.land_buttons().items():
+            if bx <= mx <= bx + bw and by <= my <= by + bh:
+                if name == "buy":
+                    self.land_buy()
+                else:
+                    self.land_open = False
+                return
+        cell = self.land_cell(mx, my)
+        if cell is not None:
+            self.land_drag = {"a": cell, "b": cell, "remove": cell in self.land_sel}
+
+    def land_motion(self, mx, my):
+        if self.land_drag is not None:
+            cell = self.land_cell(mx, my)
+            if cell is not None:
+                self.land_drag["b"] = cell
+
+    def land_drag_cells(self):
+        d = self.land_drag
+        (i0, j0), (i1, j1) = d["a"], d["b"]
+        return [(i, j) for i in range(min(i0, i1), max(i0, i1) + 1) for j in range(min(j0, j1), max(j0, j1) + 1)
+                if self.farm.for_sale(self.farm.grid.get((i, j)))]
+
+    def land_release(self):
+        if self.land_drag is None:
             return
-        self.land_sel ^= {(i, j)}
+        cells = set(self.land_drag_cells())
+        if self.land_drag["remove"]:
+            self.land_sel -= cells
+        else:
+            self.land_sel |= cells
+        self.land_drag = None
         self.sound.play("select")
+
 
     def land_buy(self):
         price = self.shops.get("realtor", {}).get("landPrice", 0)
@@ -684,6 +754,7 @@ class Game:
             return True
         if self.dialog is not None:               # skip to the end of the conversation
             self.dialog["i"] = len(self.dialog["lines"]) - 1
+            self.dialog["choices"] = None
             self.advance_dialog()
             return True
         if self.shop_open or self.inv_open:
@@ -833,10 +904,14 @@ class Game:
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
-        if self.land_open:                            # P3: clicks select tiles on the realtor's map
-            self.land_click(mx, my)
+        if self.land_open:                            # P3: the map handles its own mouse (land_press)
             return
         if self.dialog is not None:                   # P3: a click anywhere = next line (not a walk)
+            if self.asking():                         # or a click on one of the questions
+                for k, (cx, cy, cw, ch) in enumerate(self.choice_rects()):
+                    if cx <= mx <= cx + cw and cy <= my <= cy + ch:
+                        self.choose_topic(k)
+                return
             self.advance_dialog()
             return
         if self.shop_open:                            # P3: click a row of the shop window to choose it
@@ -1262,15 +1337,15 @@ class Game:
                    "ripe": (0.9, 0.78, 0.3)}
 
     def draw_land_map(self):
-        """P3: the realtor's map. Owned tiles are bright with a gold rim, tiles for sale are dimmed by kind."""
-        h, f = self.hud, self.farm
+        """P3: the realtor's map. Owned tiles are bright with a gold rim, tiles for sale are dimmed by kind.
+        Right column: how many tiles are chosen, what they cost, buy and close buttons."""
+        h, f, ink = self.hud, self.farm, self.INK
         x0, y0, c = self.land_rect()
         w, hh = f.cols * c, f.rows * c
-        h.rect(x0 - 24, y0 - 86, w + 48, hh + 150, self.PANEL)
-        h.frame(x0 - 24, y0 - 86, w + 48, hh + 150, 3, self.GOLD)
-        h.text("공인중개사 · 농장 땅 지도", x0 - 4, y0 - 74, 22, self.GOLD)
-        h.text("칸을 눌러 고르고 Enter로 사요 (위가 북쪽)", x0 - 4, y0 - 42, 15, (1, 1, 1, 0.7))
+        h.nine(self.UI + "Inventory_background.png", x0 - 24, y0 - 64, w + self.LAND_PANEL + 48, hh + 88, 5)
+        h.text("공인중개사 / 농장 땅 지도", x0 - 4, y0 - 46, 22, ink, shadow=False)
         h.rect(x0, y0, w, hh, (0.12, 0.1, 0.08, 1))           # yard, lake, road: no tiles
+        drag = set(self.land_drag_cells()) if self.land_drag is not None else set()
         for (i, j), t in f.grid.items():
             col = self.LAND_COLORS.get(t.state, (0.5, 0.5, 0.5))
             k = 1.0 if t.owned else 0.45
@@ -1278,7 +1353,10 @@ class Game:
             h.rect(x + 1, y + 1, c - 2, c - 2, (col[0] * k, col[1] * k, col[2] * k, 1))
             if t.owned:
                 h.frame(x, y, c, c, 1, (1, 0.85, 0.3, 0.9))
-            if (i, j) in self.land_sel:
+            chosen = (i, j) in self.land_sel
+            if (i, j) in drag:                                  # the rectangle being dragged
+                chosen = not self.land_drag["remove"]
+            if chosen:
                 h.rect(x + 3, y + 3, c - 6, c - 6, (1, 0.9, 0.2, 0.85))
         p = self.player.pos                                     # where the player stands (on the farm)
         if self.area == "farm":
@@ -1286,11 +1364,20 @@ class Game:
             h.rect(x0 + px - 3, y0 + pz - 3, 6, 6, (1, 0.2, 0.2, 1))
         price = self.shops.get("realtor", {}).get("landPrice", 0)
         n = len(self.land_sel)
-        owned = sum(t.owned for t in f.tiles)
-        h.text(f"내 땅 {owned}칸   고른 칸 {n}칸 x {price:,}원 = {n * price:,}원   (가진 돈 {self.economy.money:,}원)",
-               x0 - 4, y0 + hh + 14, 17)
-        h.text("밝은 칸 = 내 땅, 흐린 칸 = 살 수 있는 땅(풀숲·돌밭·나무)   Enter: 사기   E / Esc: 닫기",
-               x0 - 4, y0 + hh + 40, 14, (1, 1, 1, 0.6))
+        rx = x0 + w + 30
+        h.text("선택한 칸", rx, y0 + 6, 18, ink, shadow=False)
+        h.text(f"{n}칸", rx, y0 + 32, 30, ink, shadow=False)
+        h.text("가격", rx, y0 + 90, 18, ink, shadow=False)
+        h.text(f"{n * price:,}원", rx, y0 + 116, 30,
+               (0.66, 0.2, 0.16, 1) if n * price > self.economy.money else ink, shadow=False)
+        mx, my = pygame.mouse.get_pos()
+        for name, (bx, by, bw, bh) in self.land_buttons().items():
+            over = bx <= mx <= bx + bw and by <= my <= by + bh
+            base = (0.42, 0.62, 0.3) if name == "buy" else (0.55, 0.42, 0.3)
+            k = 1.15 if over else 1.0
+            h.rect(bx, by, bw, bh, (base[0] * k, base[1] * k, base[2] * k, 1))
+            h.text("사기" if name == "buy" else "닫기", bx + bw / 2, by + bh / 2, 20, (1, 1, 1, 1),
+                   center=True, middle=True, shadow=False)
 
     def draw_name_tags(self, view, proj):
         """P3: names above the NPCs near the player."""
@@ -1308,7 +1395,7 @@ class Game:
     def draw_dialog(self):
         """P3: conversation box at the bottom: name tag, the current line, how to go on."""
         h, dg = self.hud, self.dialog
-        x, y, w, hh = 140, H - 200, W - 280, 150
+        x, y, w, hh = self.dialog_rect()
         h.rect(x, y, w, hh, self.PANEL)
         h.frame(x, y, w, hh, 3, self.GOLD)
         name = dg["npc"].name
@@ -1317,6 +1404,16 @@ class Game:
         h.text(name, x + 32, y - 13, 20, (1, 0.95, 0.75, 1))
         line = dg["lines"][dg["i"]]
         h.text(line, x + 28, y + 44, 21)
+        if self.asking():                             # P3: questions to click (or press their number)
+            mx, my = pygame.mouse.get_pos()
+            for k, (cx, cy, cw, ch) in enumerate(self.choice_rects()):
+                over = cx <= mx <= cx + cw and cy <= my <= cy + ch
+                if over:
+                    h.rect(cx, cy, cw, ch, (1, 0.85, 0.3, 0.2))
+                h.text(f"{k + 1}.  {dg['choices'][k]['q']}", cx + 12, cy + 4, 19,
+                       (1, 0.92, 0.6, 1) if over else (1, 1, 1, 0.9))
+            h.text("클릭 / 숫자: 묻기   Esc: 그만두기", x + w - 300, y + hh - 34, 16, (1, 1, 1, 0.6))
+            return
         more = "다음" if dg["i"] + 1 < len(dg["lines"]) else "닫기"
         h.text(f"클릭 / E / Space: {more}   ({dg['i'] + 1}/{len(dg['lines'])})", x + w - 300, y + hh - 34, 16, (1, 1, 1, 0.6))
 
@@ -1474,38 +1571,79 @@ class Game:
             cw, _ = h.text_size(cnt, 15)
             h.text(cnt, sx + s - cw - 7, sy + s - 23, 15, (0.75, 0.2, 0.1, 1) if cnt == "0" else ink, shadow=False)
 
-    def shop_rect(self, n):
-        w, hh = 600, 120 + 40 * n
-        return (W - w) / 2, (H - hh) / 2 - 30, w, hh
+    # P3: shop window = cards for things to buy (icon, name, price) + text rows for the rest (sell, repay, loan, map)
+    CARD_W, CARD_H, CARD_GAP, CARD_COLS = 118, 146, 10, 4
+
+    def shop_layout(self):
+        """(x, y, w, h of the window, [(entry index, "card" | "row", (x, y, w, h))]) for the open shop."""
+        shop = self.current_shop()
+        entries = shop["entries"] if shop else []
+        cards = [n for n, e in enumerate(entries) if e["kind"] in ("buy", "soon")]
+        rows = [n for n, e in enumerate(entries) if e["kind"] not in ("buy", "soon")]
+        cw, ch, g, nc = self.CARD_W, self.CARD_H, self.CARD_GAP, self.CARD_COLS
+        w = nc * cw + (nc - 1) * g + 56
+        n_card_rows = (len(cards) + nc - 1) // nc
+        hh = 70 + n_card_rows * (ch + g) + len(rows) * 44 + 46
+        x, y = (W - w) / 2, (H - hh) / 2 - 30
+        out = []
+        for m, n in enumerate(cards):
+            out.append((n, "card", (x + 28 + (m % nc) * (cw + g), y + 64 + (m // nc) * (ch + g), cw, ch)))
+        ry = y + 64 + n_card_rows * (ch + g)
+        for m, n in enumerate(rows):
+            out.append((n, "row", (x + 20, ry + m * 44, w - 40, 38)))
+        return (x, y, w, hh), out
 
     def shop_row_at(self, mx, my):
-        """P3: which row of the shop window is under the mouse (None if none)."""
-        shop = self.current_shop()
-        if shop is None:
+        """P3: which entry of the shop window is under the mouse (None if none)."""
+        if self.current_shop() is None:
             return None
-        n = len(shoplib.lines(shop, self.items["items"], self.inventory, self.economy))
-        x, y, w, hh = self.shop_rect(n)
-        k = int((my - (y + 64)) // 40)
-        return k if x <= mx <= x + w and 0 <= k < n and my >= y + 64 else None
+        for n, _, (x, y, w, hh) in self.shop_layout()[1]:
+            if x <= mx <= x + w and y <= my <= y + hh:
+                return n
+        return None
 
     def draw_shop(self):
-        h = self.hud
+        h, ink = self.hud, self.INK
         shop = self.current_shop()
         if shop is None:
             return
-        rows = shoplib.lines(shop, self.items["items"], self.inventory, self.economy)
-        money = self.economy.money
-        x, y, w, hh = self.shop_rect(len(rows))
-        h.rect(x, y, w, hh, self.PANEL)
-        h.frame(x, y, w, hh, 3, self.GOLD)
-        h.text(shop.get("title", "가게"), x + 24, y + 16, 24, self.GOLD)
-        h.text(f"가진 돈 {money:,}원", x + w - 24 - h.text_size(f"가진 돈 {money:,}원", 18)[0], y + 20, 18)
+        items, inv, eco = self.items["items"], self.inventory, self.economy
+        texts = shoplib.lines(shop, items, inv, eco)
+        (x, y, w, hh), layout = self.shop_layout()
+        h.nine(self.UI + "Inventory_background.png", x, y, w, hh, 5)
+        h.text(shop.get("title", "가게"), x + 28, y + 22, 24, ink, shadow=False)
+        money = f"가진 돈 {eco.money:,}원"
+        h.text(money, x + w - 28 - h.text_size(money, 17)[0], y + 26, 17, ink, shadow=False)
         hover = self.shop_row_at(*pygame.mouse.get_pos())
-        for i, (text, ok) in enumerate(rows):
-            if i == hover:                            # P3: the row under the mouse
-                h.rect(x + 12, y + 64 + 40 * i, w - 24, 36, (1, 0.85, 0.3, 0.18 if ok else 0.08))
-            h.text(f"{i + 1}   {text}", x + 24, y + 70 + 40 * i, 20, (1, 1, 1, 1) if ok else self.DIM)
-        h.text("클릭 / 숫자: 고르기   E / Esc: 닫기", x + 24, y + hh - 36, 16, (1, 1, 1, 0.6))
+        for n, kind, (cx, cy, cw, ch) in layout:
+            e = shop["entries"][n]
+            text, ok = texts[n]
+            if kind == "row":
+                h.rect(cx, cy, cw, ch, (0.55, 0.36, 0.2, 0.28 if n == hover and ok else 0.12))
+                h.text(text, cx + 14, cy + 9, 18, ink if ok else (0.3, 0.19, 0.14, 0.4), shadow=False)
+                continue
+            if n == hover and ok:                     # card: slot with the icon, then name and price under it
+                h.rect(cx - 4, cy - 4, cw + 8, ch + 8, (0.95, 0.75, 0.3, 0.35))
+            sx = cx + (cw - 70) / 2
+            h.draw_image(self.UI + "Inventory_Slot.png", sx, cy, 3.5)
+            if e["kind"] == "soon":
+                h.text("준비 중", cx + cw / 2, cy + 31, 14, (0.3, 0.19, 0.14, 0.45), center=True, shadow=False)
+                h.text(e.get("label", "?"), cx + cw / 2, cy + 80, 14, (0.3, 0.19, 0.14, 0.45), center=True,
+                       shadow=False)
+                continue
+            it = items[e["item"]]
+            have = inv.count(e["item"]) > 0
+            self.draw_item(e["item"], sx, cy, 70, dim=not ok)
+            name = it["name"]
+            h.text(name, cx + cw / 2, cy + 78, 15 if len(name) <= 5 else 13, ink, center=True, shadow=False)
+            cnt = e.get("n", 1)
+            price = f"{cnt * it['buy']:,}원" + (f" ({cnt}{it['unit']})" if cnt > 1 else "")
+            if e.get("once") and have:
+                price = "가지고 있음"
+            h.text(price, cx + cw / 2, cy + 100, 15, (0.66, 0.2, 0.16, 1) if not ok and not have else ink,
+                   center=True, shadow=False)
+        h.text("클릭 / 숫자: 고르기   E / Esc: 닫기", x + 28, y + hh - 34, 14, (0.3, 0.19, 0.14, 0.6),
+               shadow=False)
 
 
 class Demo:
@@ -1610,6 +1748,8 @@ def main():
                     game.drive_travel()                       # P3: drive to the village / farm
                 elif e.key == pygame.K_e:
                     game.interact()                   # P3: bus at a stop, otherwise wave
+                elif pygame.K_1 <= e.key <= pygame.K_9 and game.asking():
+                    game.choose_topic(e.key - pygame.K_1)     # P3: a question to the chief
                 elif pygame.K_1 <= e.key <= pygame.K_9 and game.shop_open:
                     game.shop_key(e.key - pygame.K_1)         # P3: shop window choices
                 elif pygame.K_1 <= e.key <= pygame.K_1 + HOTBAR_N - 1:
@@ -1649,6 +1789,13 @@ def main():
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:
                     screenshot(f"shot_{time.strftime('%H%M%S')}.png")
+            elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1 and game.land_open:
+                game.land_press(*e.pos)                      # P3: the realtor's map takes the mouse
+                press = None
+            elif e.type == pygame.MOUSEMOTION and game.land_open:
+                game.land_motion(*e.pos)
+            elif e.type == pygame.MOUSEBUTTONUP and e.button == 1 and game.land_open:
+                game.land_release()
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                 press, dragged = e.pos, 0
                 if game.drag_start(*e.pos):                  # P3: an item picked up from the hotbar/inventory

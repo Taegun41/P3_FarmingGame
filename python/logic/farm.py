@@ -41,6 +41,8 @@ ACTIONS = {
     RIPE: ("sickle", TILLED, 20, "벼 베기", 1),        # 수확하면 다시 갈아 둔 논
 }
 
+LOOK = {WILD_GRASS: "풀이 무성하다...", WILD_ROCK: "돌이 박혀 있다...", CLEARED: "평평한 땅이다...",
+        TILLED: "잘 갈아 놨다...", RIPE: "벼가 누렇게 익었다!"}     # P3: 독백 (도구가 맞지 않을 때)
 STATE_NAME = {WILD_GRASS: "풀숲", WILD_ROCK: "돌밭", WILD_TREE: "나무", CLEARED: "정리된 땅",
               TILLED: "갈아 둔 논", PLANTED: "모를 심은 논", RIPE: "익은 벼"}
 
@@ -155,30 +157,31 @@ class Farm:
     def check(self, tile, tool):
         """(할 수 있나, 안내 문구)"""
         if not tile.owned:
-            return False, f"{STATE_NAME[tile.state]}: 남의 땅이에요 (마을 공인중개사에게 사세요)"
+            return False, "남의 땅이다... 마을 공인중개사에게 사야겠다."
         if tile.state == WILD_TREE:
-            return False, "나무: 지금은 벨 수 없어요 (도끼는 추후)"
+            return False, "큰 나무다... 지금은 벨 방법이 없다."
         if tile.state == PLANTED and tile.crop is not None:
-            info = f"벼 {STAGES[tile.crop.stage]} · 일조량 {tile.sunlight:.0%}"
+            info = f"(벼 {STAGES[tile.crop.stage]}, 일조량 {tile.sunlight:.0%})"
             if tile.watered:
-                return False, f"{info} · 물을 줬어요 (자고 나면 다시 줘야 해요)"
+                return False, f"물은 충분하다. 자고 나면 다시 줘야지. {info}"
             if tool != "watering_can":
-                return False, f"{info} · 물이 필요해요 ({TOOL_SLOT['watering_can']}번 물뿌리개)"
+                return False, f"땅이 말라 있다... 물뿌리개가 필요할 것 같다... {info}"
             if self.inventory is not None and self.inventory.count(tool) < 1:
-                return False, "물뿌리개가 없어요 (마을 고물상에서 사세요)"
+                return False, "물뿌리개가 없다... 마을 고물상에 가 봐야겠다."
             if self.tired:
                 return False, TIRED
             return True, f"E: 물 주기 ({WATER_MIN}분)"
         if tile.state not in ACTIONS:
-            return False, f"{STATE_NAME[tile.state]}: 지금은 할 일이 없어요"
+            return False, "지금은 할 일이 없다."
         need, _, cost, verb, hits = ACTIONS[tile.state]
         if tool == need and self.inventory is not None and self.inventory.count(tool) < 1:
             name = TOOL_NAME[tool]                     # P3: tools and seed must be bought in the village
-            where = "마을 농협" if tool == "seed" else "마을 고물상"
-            return False, f"{name}{josa(name)} 없어요 ({where}에서 사세요)"
-        if tool != need:
+            if tool == "seed":
+                return False, "볍씨가 다 떨어졌다... 마을 농협에 가 봐야겠다."
+            return False, f"{name}{josa(name)} 없다... 마을 고물상에 가 봐야겠다."
+        if tool != need:                               # P3: the player's own thoughts, the tool the tile needs
             name = TOOL_NAME[need]
-            return False, f"{STATE_NAME[tile.state]}: {name}{josa(name)} 필요해요 ({TOOL_SLOT[need]}번)"
+            return False, f"{LOOK[tile.state]} {name}{josa(name)} 필요할 것 같다..."
         if self.tired:                                 # 16:00 전에 시작한 일은 끝낸다 (16:00에서 멈춤)
             return False, TIRED
         step = f" {tile.progress + 1}/{hits}번째" if hits > 1 else ""
@@ -249,10 +252,10 @@ class Farm:
             name = self.items.get(self.scarecrows[c], {}).get("name", "허수아비")
             return True, f"E: {name} 뽑기 ({self.TAKE_MIN}분)"
         if kind is None or self.inventory is None or self.inventory.count(kind) < 1:
-            return False, "허수아비가 없어요 (마을 농협에서 사세요)"
+            return False, "허수아비가 없다... 농협에서 팔던데."
         near = [self.grid.get(k) for k in self.covered(c, 1)]
         if not any(t is not None and t.owned for t in near):
-            return False, "맞닿은 네 칸 중 내 땅이 있어야 세울 수 있어요"
+            return False, "여긴 내 땅이 아니라 세울 수 없다."
         if self.tired:
             return False, TIRED
         name = self.items.get(kind, {}).get("name", "허수아비")
@@ -319,9 +322,9 @@ class Farm:
             return True, f"E: {name} 뽑기 ({self.FENCE_TAKE_MIN}분)"
         name = self.items.get(kind, {}).get("name", "울타리")
         if kind not in self.FENCES or self.inventory is None or self.inventory.count(kind) < 1:
-            return False, f"{name}{josa(name)} 없어요 (마을 고물상에서 사세요)"
+            return False, f"{name}{josa(name)} 없다... 마을 고물상에 가 봐야겠다."
         if not any(self.mine(c) for c in self.edge_cells(e)):
-            return False, "맞닿은 두 칸 중 내 땅이 있어야 세울 수 있어요"
+            return False, "여긴 내 땅이 아니라 세울 수 없다."
         if self.tired:
             return False, TIRED
         return True, f"E: {name} 세우기 ({self.FENCE_MIN}분)"

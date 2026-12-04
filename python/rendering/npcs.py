@@ -23,6 +23,8 @@ class Npc:
         self.inst.name = cfg["name"]
         self.home_heading = self.inst.heading
         self.lines = cfg.get("lines", [])
+        self.ask = cfg.get("ask")                    # P3: 물어볼 것을 고르게 하는 첫마디 (topics와 함께)
+        self.topics = cfg.get("topics", [])          # P3: [{"q": 고를 말, "a": [대답 대사들]}]
         self.intro = list(cfg.get("intro", []))
         self.talks = 0
         a = self.inst.animator
@@ -36,10 +38,16 @@ class Npc:
     def near(self, p, reach=REACH):
         return math.hypot(p[0] - self.pos[0], p[2] - self.pos[2]) < reach
 
+    def choices(self):
+        """지금 대화 끝에 고를 질문들 (처음 소개가 아닐 때만)."""
+        return self.topics if self.topics and self.ask and self.talks > (1 if self.intro else 0) else None
+
     def next_lines(self):
         """이번에 말을 걸었을 때 할 대사 목록. 처음이고 intro가 있으면 intro 전부."""
         if self.talks == 0 and self.intro:
             out = self.intro
+        elif self.topics and self.ask:               # P3: 첫마디 뒤에 물어볼 것을 고른다(main.py가 고르기 창)
+            out = [self.ask]
         elif self.lines:
             out = [self.lines[(self.talks - (1 if self.intro else 0)) % len(self.lines)]]
         else:

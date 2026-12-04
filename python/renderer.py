@@ -189,7 +189,7 @@ class Renderer:
         self.ground_ambient = np.array([0.30, 0.27, 0.22])
         self.fog = np.array([0.72, 0.84, 0.97])
         self.fog_density = 0.012
-        self.toon = False                       # P3: toon shading
+        self.toon = True                        # P3: toon shading (on by default, F5)
         self.target_fbo = 0                     # P3: where the main pass draws (0 = window)
         self.target_size = (width, height)
 

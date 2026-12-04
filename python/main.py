@@ -46,7 +46,7 @@ from rendering.batch import ForestWall, build_batches
 from rendering.farm_view import FarmView, build_forest, fence_piece, fit
 from rendering.paddy import PaddyModel
 from rendering.hud import UI_DIR, Hud
-from rendering.mountains import MountainRing
+from rendering.mountains import MountainRange, MountainRing
 from rendering.pixelate import PixelPass
 from rendering.sky import Sky
 from rendering.sunlight import SunlightMeter
@@ -258,14 +258,21 @@ class Game:
         # P3: distant scenery per area (a ring of low mountains around the farm), one mesh each
         for a in (self.areas or {}).values():
             m = a.get("mountains")
-            if m:
+            if isinstance(m, dict):
                 extra.append(Instance(MountainRing(m.get("rIn", 110), m.get("rOut", 160),
                                                    tuple(m.get("height", (15, 35))), m.get("gap", 50),
                                                    m.get("gapDir", 90), m.get("color", "#5f7f6a")),
                                       (a["center"][0], 0.0, a["center"][1])))
+            for n, r in enumerate(a.get("ranges", [])):  # P3: layered 3D ranges (rendering/mountains.py)
+                stops = [(h, tuple(c)) for h, c in r["colors"]] if "colors" in r else None
+                extra.append(Instance(MountainRange(r["rIn"], r["rOut"], tuple(r["height"]), r.get("peaks", 7),
+                                                    stops, r.get("seed", 3 + n), name=f"mountains-{n}",
+                                                    gap=r.get("gap")),
+                                      (a["center"][0], 0.0, a["center"][1])))
         for inst in extra:
             self.renderer.upload(inst.model)
         self.everything += extra
+        self.ranges = [i for i in extra if hasattr(i.model, "season_images")]   # P3: mountains change color by season
 
         self.tool = 0                            # P3: selected hotbar slot (0..3)
         self.hotbar = [None] * HOTBAR_N          # P3: item key per slot, the player fills it from the inventory
@@ -280,6 +287,7 @@ class Game:
         self.chip_models = {}                    # P3: tinted chip models (dirt)
         self.shown_minute = None                 # P3: the clock the sky and the HUD show, winds toward farm.minute
         self.calendar = Calendar(3)              # P3: one turn = one month (logic/turn.py)
+        self.season_mountains()
         self.economy = Economy(0)                # P3: money and debt; the loan comes from the opening
         self.economy.has_car = DEV_ALL_ITEMS     # P3 개발 중: 박씨네 차가 처음부터 내 차 (테스트용)
         with open(os.path.join(os.path.dirname(crops_path), "loans.json"), encoding="utf-8") as f:
@@ -598,7 +606,20 @@ class Game:
         self.last_interest = self.economy.month_interest()   # P3: interest is added to the debt
         old = self.calendar.month
         self.calendar.next_month()
+        self.season_mountains()                  # P3: autumn leaves / snow on the mountains
         return old, changed, (self.farm.events if self.farm else [])
+
+    SEASON_KEY = {1: "spring", 2: "summer", 3: "autumn", 4: "winter"}
+
+    def season_mountains(self):
+        """P3: swap the mountains' texture for the season of the month (spring, summer, autumn leaves, snow)."""
+        key = self.SEASON_KEY[self.SEASONS.get(self.calendar.month, (2, ""))[0]]
+        for inst in self.ranges:
+            img = inst.model.season_images[key]
+            for prims in inst.model.meshes:
+                for pr in prims:
+                    if pr.gpu is not None:
+                        pr.gpu["tex"] = self.renderer.texture(img)
 
     def dry_out(self):
         """P3: after sleeping every planted paddy gets a new random water state (dry / ok / overflowing)."""

@@ -65,3 +65,115 @@ class MountainRing(PlaneModel):
         pr.position, pr.normal, pr.indices = pos, nrm.astype(np.float32), idx
         pr.uv = np.zeros((len(pos), 2), np.float32)
         self.bounds = (pos.min(0), pos.max(0))
+
+
+def ramp_texture(stops, seed, n=64, speckle=None, below=1.0, chance=0.0):
+    """높이별 색 띠 텍스처 (행 = 높이 비율 0 -> 1, 열 = 둘레 방향 잡음). stops: [(높이 비율, (r, g, b))].
+    speckle: 높이 비율 below 아래 칸을 chance 확률로 이 색들 중 하나로 (단풍잎, 눈 사이 바위)."""
+    rng = np.random.default_rng(seed)
+    hs = np.array([s[0] for s in stops])
+    cols = np.array([s[1] for s in stops], float)
+    img = np.zeros((n, n, 4), np.uint8)
+    jitter = rng.uniform(-0.06, 0.06, (n, n))                     # 경계가 줄무늬처럼 곧지 않게
+    shade = rng.uniform(0.9, 1.05, (n, n))                        # 나무숲·바위 얼룩
+    for y in range(n):
+        for x in range(n):
+            v = min(1.0, max(0.0, y / (n - 1) + jitter[y, x]))
+            c = np.array([np.interp(v, hs, cols[:, k]) for k in range(3)])
+            if speckle and v < below and rng.random() < chance:
+                c = np.array(speckle[rng.integers(len(speckle))], float)
+            img[y, x, :3] = np.clip(c * shade[y, x], 0, 255)
+    img[..., 3] = 255
+    return img
+
+
+AUTUMN = [(196, 92, 38), (220, 142, 46), (168, 56, 38), (206, 178, 64), (122, 112, 52)]   # 단풍 색
+WINTER = [(0.0, (150, 148, 140)), (0.12, (212, 218, 224)), (1.0, (248, 250, 252))]      # 눈 덮인 산
+SEASONS = ("spring", "summer", "autumn", "winter")
+
+
+def season_texture(stops, season, seed):
+    """계절마다 산 색: 봄은 연두로 밝게, 여름은 그대로, 가을은 숲 띠에 단풍 얼룩, 겨울은 눈 + 군데군데 바위."""
+    if season == "spring":
+        spring = [(h, (r * 0.95, min(255, g * 1.15), b * 0.85) if h < 0.75 else (r, g, b)) for h, (r, g, b) in stops]
+        return ramp_texture(spring, seed)
+    if season == "autumn":
+        return ramp_texture(stops, seed, speckle=AUTUMN, below=0.72, chance=0.8)
+    if season == "winter":
+        return ramp_texture(WINTER, seed, speckle=[(104, 106, 108), (92, 88, 80)], chance=0.12)
+    return ramp_texture(stops, seed)
+
+
+class MountainRange(PlaneModel):
+    """P3 (마을): 입체감 있는 로우폴리 산줄기. MountainRing과 같은 고리 모양이지만
+      - 뾰족한 봉우리 몇 개를 둘레에 흩어 놓아 '산 하나하나'가 보이고,
+      - 단면을 8줄로 나누고 점을 조금씩 흔든 뒤 삼각형마다 면 법선을 써서(플랫 셰이딩)
+        해를 받는 면은 밝고 반대 면은 어두운 각진 면들로 입체감을 낸다(마을의 Kenney 로우폴리와 같은 느낌),
+      - 높이에 따라 숲 -> 바위 -> (눈) 색 띠 텍스처를 입힌다(uv의 v = 면의 평균 높이 비율).
+    가까운 줄과 먼 줄을 두 겹으로 두면 먼 줄이 안개에 더 묻혀 공기 원근법으로 깊이가 생긴다."""
+
+    PROFILE = [(0.00, -0.02), (0.10, 0.16), (0.22, 0.42), (0.36, 0.76), (0.50, 1.00),
+               (0.64, 0.84), (0.80, 0.52), (1.00, 0.18)]          # (안쪽 -> 바깥 비율, 능선 높이 비율)
+
+    def __init__(self, r_in, r_out, height, peaks=7, stops=None, seed=3, seg=110, name="mountains", gap=None):
+        """gap = (방향 도, 폭 도): 그쪽은 산을 낮춰 길이 빠져나가게 (0 = 남(+z), 90 = 동(+x))."""
+        super().__init__(1.0, (1.0, 1.0, 1.0))
+        self.name = name
+        rng = np.random.default_rng(seed)
+        hmin, hmax = height
+        bumps = [(rng.uniform(0, 2 * math.pi), rng.uniform(0.55, 1.0), rng.uniform(0.18, 0.34))
+                 for _ in range(peaks)]                           # (방향, 높이, 폭 rad)
+        phase = rng.uniform(0, 2 * math.pi, 3)
+
+        def opening(th):                                          # 틈 쪽에서 0 -> 바깥에서 1
+            if not gap:
+                return 1.0
+            off = abs((th - math.radians(gap[0]) + math.pi) % (2 * math.pi) - math.pi)
+            return smoothstep(math.radians(gap[1]) / 2, math.radians(gap[1]) / 2 + math.radians(25), off)
+
+        def ridge(th):
+            n = (0.5 * math.sin(5 * th + phase[0]) + 0.3 * math.sin(11 * th + phase[1])
+                 + 0.2 * math.sin(23 * th + phase[2]))            # 잔물결 -1..1
+            b = max(a * max(0.0, 1 - abs(((th - c + math.pi) % (2 * math.pi) - math.pi) / w)) ** 1.6
+                    for c, a, w in bumps)                         # 뾰족한 봉우리
+            return (hmin + (hmax - hmin) * min(1.0, 0.15 + 0.08 * n + 0.85 * b)) * max(0.08, opening(th))
+
+        grid = []
+        d = r_out - r_in
+        for k in range(seg):
+            th = 2 * math.pi * k / seg
+            for q, (t, f) in enumerate(self.PROFILE):
+                th_j = th + (rng.uniform(-0.25, 0.25) * 2 * math.pi / seg if 0 < q < len(self.PROFILE) - 1 else 0)
+                h = ridge(th_j) * f * rng.uniform(0.9, 1.08) if f > 0 else f * 20
+                r = r_in + (t + (rng.uniform(-0.03, 0.03) if 0 < q < len(self.PROFILE) - 1 else 0)) * d
+                grid.append((r * math.sin(th_j), h, r * math.cos(th_j)))
+        grid = np.array(grid, np.float32)
+        nr = len(self.PROFILE)
+        tris = []
+        for k in range(seg):
+            k2 = (k + 1) % seg                                    # 둘레를 닫음
+            for q in range(nr - 1):
+                a, b = k * nr + q, k * nr + q + 1
+                c, e = k2 * nr + q, k2 * nr + q + 1
+                for tri in ((a, c, b), (b, c, e)):
+                    p0, p1, p2 = grid[list(tri)]
+                    if np.cross(p1 - p0, p2 - p0)[1] < 0:          # 앞면이 위를 보도록 (뒷면 제거)
+                        tri = (tri[0], tri[2], tri[1])
+                    tris.append(tri)
+        tris = np.array(tris)
+        pos = grid[tris.reshape(-1)]                              # 플랫 셰이딩: 삼각형마다 점을 따로
+        p = pos.reshape(-1, 3, 3)
+        fn = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
+        nrm = np.repeat(fn, 3, axis=0)
+        v = np.clip(p[:, :, 1].mean(1) / hmax, 0.02, 0.98)       # 면의 평균 높이 -> 색 띠
+        u = (np.arctan2(p[:, :, 0].mean(1), p[:, :, 2].mean(1)) / (2 * math.pi) + 0.5) * 12.0
+        uv = np.repeat(np.stack([u, v], 1), 3, axis=0)
+        pr = self.meshes[0][0]
+        pr.position, pr.normal = pos.astype(np.float32), nrm.astype(np.float32)
+        pr.indices = np.arange(len(pos), dtype=np.uint32)
+        pr.uv = uv.astype(np.float32)
+        stops = stops or [(0.0, (62, 98, 60)), (0.45, (74, 108, 64)), (0.7, (112, 112, 96)), (1.0, (140, 136, 120))]
+        self.season_images = {s: ("rgba", f"{name}-{seed}-{s}", season_texture(stops, s, seed)) for s in SEASONS}
+        self.materials[0]["image"] = self.season_images["summer"]   # main.py가 달마다 바꿔 낀다
+        self.bounds = (pos.min(0), pos.max(0))

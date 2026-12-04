@@ -38,6 +38,7 @@ from logic.fishing import ZONE, ReelGame, pick_fish
 from logic.economy import Economy
 from logic.inventory import Inventory
 from logic import shop as shoplib
+from logic import report as reportlib
 from logic.daycycle import timelapse_hour
 from logic.turn import MONTH_DAYS, Calendar, clock_text
 from rendering.culling import cull
@@ -266,6 +267,7 @@ class Game:
         self.tool = 0                            # P3: selected hotbar slot (0..3)
         self.hotbar = [None] * HOTBAR_N          # P3: item key per slot, the player fills it from the inventory
         self.drag = None                         # P3: item being dragged onto the hotbar
+        self.report = None                       # P3: month report on parchment after sleeping (logic/report.py)
         self.target_tile = None                  # tile in front of the player
         self.message, self.message_t = "", 0.0   # short result message
         self.tired_t, self.tired_seen = 0.0, False   # P3: "too tired" banner in the middle of the screen (22:00)
@@ -472,6 +474,9 @@ class Game:
         if self.dialog is not None:              # E: next line
             self.advance_dialog()
             return
+        if self.report is not None:              # P3: E closes the month report
+            self.report = None
+            return
         if self.fishing is not None:             # P3: strike or reel in
             self.fishing_press()
             return
@@ -639,13 +644,11 @@ class Game:
         elif s["phase"] == "in2":
             self.sleep = None
             n = len(s["tiles"])
-            w = self.farm.water_result if self.farm else {"dry": 0, "wet": 0, "dead": 0}
-            grown = n - w["dry"] - w["dead"]
-            self.say(f"{self.calendar.month}월이 되었어요. " + (f"벼 {grown}칸이 자랐어요. " if grown else "")
-                     + (f"물이 넘친 {w['wet']}칸은 자라지 않았어요. " if w["wet"] else "")
-                     + (f"물이 모자란 {w['dry']}칸은 잎이 시들었어요. " if w["dry"] else "")
-                     + (f"{w['dead']}칸은 말라 죽었어요... " if w["dead"] else "")
-                     + f"이자 {self.last_interest:,}원이 빚에 붙었어요", 3.5)
+            if self.farm and self.farm.report is not None:   # P3: month report on parchment
+                rows, one = reportlib.lines(self.farm.report, self.last_interest, self.economy.debt)
+                self.report = {"title": f"{s['month']}월 농사 결산", "rows": rows, "verdict": one}
+            else:
+                self.say(f"{self.calendar.month}월이 되었어요. 이자 {self.last_interest:,}원이 빚에 붙었어요", 3.5)
             print(f"sleep: month computed in {s['took']:.2f} s, {n} rice tiles")
 
     def play_event(self, e, day):
@@ -778,6 +781,9 @@ class Game:
         """Esc: close an open window first. True if something was closed (then Esc does not quit)."""
         if self.land_open:
             self.land_open = False
+            return True
+        if self.report is not None:
+            self.report = None
             return True
         if self.dialog is not None:               # skip to the end of the conversation
             self.dialog["i"] = len(self.dialog["lines"]) - 1
@@ -1145,6 +1151,9 @@ class Game:
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
         if self.land_open:                            # P3: the map handles its own mouse (land_press)
             return
+        if self.report is not None:                   # P3: a click closes the month report
+            self.report = None
+            return
         if self.dialog is not None:                   # P3: a click anywhere = next line (not a walk)
             if self.asking():                         # or a click on one of the questions
                 for k, (cx, cy, cw, ch) in enumerate(self.choice_rects()):
@@ -1206,7 +1215,8 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
         if (self.bus_t is not None or self.swing is not None or self.shop_open or self.sleep is not None
-                or self.intro is not None or self.dialog is not None or self.land_open or self.fishing is not None):
+                or self.intro is not None or self.dialog is not None or self.land_open or self.fishing is not None
+                or self.report is not None):
             move = move * 0                           # P3: bus, tool swing, shop window, sleeping, opening, fishing
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
@@ -1252,7 +1262,7 @@ class Game:
             self.start_dialog(chief)              # P3: the chief welcomes the player right after the opening
         npc = None if self.bus_t is not None else self.near_npc()
         if (self.shop_open or self.land_open or self.sleep is not None or self.intro is not None
-                or self.dialog is not None):
+                or self.dialog is not None or self.report is not None):
             self.hint = ""
         elif self.riding:
             other = {"farm": "마을", "village": "농장"}.get(self.area, "")
@@ -1478,6 +1488,8 @@ class Game:
             self.draw_shop()
         if self.land_open:
             self.draw_land_map()
+        if self.report is not None:
+            self.draw_report()
         if self.message_t > 0:                        # result message, upper middle
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)
@@ -1900,6 +1912,34 @@ class Game:
                    center=True, shadow=False)
         h.text("클릭 / 숫자: 고르기   E / Esc: 닫기", x + 28, y + hh - 34, 14, (0.3, 0.19, 0.14, 0.6),
                shadow=False)
+
+
+    def draw_report(self):
+        """P3: the month report: a parchment sheet, the month's results listed plainly, a one-line verdict last."""
+        h, ink, r = self.hud, self.INK, self.report
+        w, lh = 520, 32
+        hh = 150 + lh * len(r["rows"]) + 70
+        x, y = (W - w) / 2, (H - hh) / 2
+        h.rect(0, 0, W, H, (0, 0, 0, 0.35))
+        h.rect(x + 6, y + 8, w, hh, (0.18, 0.11, 0.05, 0.35))                       # shadow
+        h.rect(x, y, w, hh, (0.93, 0.86, 0.68, 1))                                  # parchment
+        for k, a in enumerate((0.16, 0.10, 0.05)):                                  # darker, burnt edges
+            d = 6 * (k + 1)
+            h.rect(x, y, w, d, (0.55, 0.38, 0.18, a))
+            h.rect(x, y + hh - d, w, d, (0.55, 0.38, 0.18, a))
+            h.rect(x, y, d, hh, (0.55, 0.38, 0.18, a))
+            h.rect(x + w - d, y, d, hh, (0.55, 0.38, 0.18, a))
+        h.text(r["title"], x + w / 2, y + 34, 26, ink, center=True, shadow=False)
+        h.rect(x + 40, y + 78, w - 80, 2, (0.42, 0.28, 0.16, 0.5))
+        yy = y + 96
+        for left, right in r["rows"]:
+            h.text(left, x + 48, yy, 18, ink, shadow=False)
+            h.text(right, x + w - 48 - h.text_size(right, 18)[0], yy, 18, ink, shadow=False)
+            yy += lh
+        yy += 10
+        h.rect(x + 40, yy, w - 80, 2, (0.42, 0.28, 0.16, 0.5))
+        h.text("한줄 평 : " + r["verdict"], x + 48, yy + 18, 18, ink, shadow=False)
+        h.text("클릭 / E: 닫기", x + w / 2, y + hh - 30, 14, (0.3, 0.19, 0.14, 0.6), center=True, shadow=False)
 
 
 class Demo:

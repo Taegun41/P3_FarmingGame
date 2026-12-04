@@ -143,6 +143,7 @@ class Farm:
         self.harvested = {"ok": 0, "empty": 0, "lodged": 0}
         self.months = 0            # 지난 달 수 (사건 날짜의 난수 씨앗)
         self.water_result = {"dry": 0, "wet": 0, "dead": 0}   # 지난달 물 때문에 못 자란 칸, 죽은 칸
+        self.report = None         # 지난달 결산 (advance_month)
         self.last_rain = False     # 지난달 폭우가 왔나 (이번 달 물 상태 확률)
         self.force_events = False  # 시험용: 폭우·병충해·참새가 매달 온다 (main.py가 CG_EVENTS=all이면 켬)
         self.scarecrows = {}       # 교점 (ci, cj) -> 허수아비 물건 id (data/items.json "scarecrow")
@@ -465,7 +466,13 @@ class Farm:
         changed, hit = [], {"rain": [], "pest": [], "bird": [], "beast": []}
         self.water_result = {"dry": 0, "wet": 0, "dead": 0}  # 이번 달 물 때문에 못 자란 칸, 죽은 칸
         self.last_rain = rain
+        # 한 달 결산 (logic/report.py가 글로 만든다): 그달 초에 벼가 있던 칸 기준
+        rep = {"tiles": 0, "grown": 0, "wet": 0, "dry": 0, "dead": 0, "bird": 0, "bird_open": 0,
+               "bird_ears": 0, "beast": 0, "beast_ears": 0, "pest": 0, "rain": rain, "ripe": 0}
+        self.report = rep
         for t in self.tiles:
+            if t.state == PLANTED and t.crop is not None:
+                rep["tiles"] += 1
             if t.state == PLANTED and t.crop is not None and t.moist != OK:
                 if t.moist == WET:                           # 과다: 성장만 멈춘다
                     t.dry_streak = 0
@@ -487,19 +494,29 @@ class Farm:
                 beast = not t.fenced                        # 울타리 밖: 짐승이 늘(100%) 와서 뜯어 먹는다
                 eaten = t.crop.eaten
                 t.crop.advance(t.sunlight, rain=rain, pest=pest, bird=bird, beast=beast)
+                rep["grown"] += 1
+                birds = t.crop.eaten - eaten - t.crop.beast_last
                 if beast:
                     hit["beast"].append(t.number)
-                if t.crop.eaten - eaten - t.crop.beast_last > 0:
+                    rep["beast"] += t.crop.beast_last > 0
+                    rep["beast_ears"] += t.crop.beast_last
+                if birds > 0:
                     hit["bird"].append(t.number)
+                    rep["bird"] += 1
+                    rep["bird_open"] += not t.crop.guarded        # 허수아비가 지키지 않는 칸
+                    rep["bird_ears"] += birds
                 if rain:
                     hit["rain"].append(t.number)
                 if t.crop.counts()["sick"] > sick:
                     hit["pest"].append(t.number)
+                    rep["pest"] += 1
                 if t.crop.stage >= RIPE_STAGE:
                     t.state = RIPE
+                    rep["ripe"] += 1
                 changed.append(t)
         if self.force_events and changed:                    # 시험용: 이삭이 없는 달에도 참새 연출을 본다
             hit["bird"] = hit["bird"] or [t.number for t in changed if t.crop is not None]
+        rep.update(self.water_result)
         self.events = sorted(({"day": rng.randint(*self.EVENT_DAYS[k]), "kind": k, "tiles": v}
                               for k, v in hit.items() if v), key=lambda e: e["day"])
         return changed

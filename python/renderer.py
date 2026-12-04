@@ -2,6 +2,7 @@
 GPU skinning, fog, and AABB debug lines."""
 import ctypes
 import io
+import time
 
 import numpy as np
 import pygame
@@ -169,12 +170,106 @@ class Program:
         glUniform1f(self.u(name), float(v))
 
 
+# P3: water surface (rendering/water.py). Drawn last with blending, its own vertex waves and Fresnel.
+WATER_VS = """
+#version 330 core
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_normal;
+layout(location=2) in vec2 a_uv;
+uniform mat4 u_model, u_view, u_proj, u_light_vp;
+uniform float u_time;
+out vec3 v_world, v_normal;
+out float v_edge;
+out vec4 v_light;
+// three sine waves: amplitude, wave number (1/m), direction, speed
+const vec4 W1 = vec4(0.030, 0.55, 1.10, 0.0);
+const vec4 W2 = vec4(0.020, 0.95, 1.60, 0.0);
+const vec4 W3 = vec4(0.012, 1.70, 2.30, 0.0);
+const vec2 D1 = vec2(0.94, 0.34), D2 = vec2(-0.45, 0.89), D3 = vec2(0.62, -0.78);
+void wave(vec4 w, vec2 d, vec2 p, float fade, inout float h, inout vec2 g) {
+    float ph = w.y * dot(d, p) + u_time * w.z;
+    h += fade * w.x * sin(ph);
+    g += fade * w.x * w.y * cos(ph) * d;          // gradient of the height (dh/dx, dh/dz)
+}
+void main() {
+    vec4 w = u_model * vec4(a_pos, 1.0);
+    float fade = 1.0 - pow(clamp(a_uv.x, 0.0, 1.0), 4.0);   // calm at the shore
+    float h = 0.0;
+    vec2 g = vec2(0.0);
+    wave(W1, D1, w.xz, fade, h, g);
+    wave(W2, D2, w.xz, fade, h, g);
+    wave(W3, D3, w.xz, fade, h, g);
+    w.y += h;
+    v_world = w.xyz;
+    v_normal = normalize(vec3(-g.x, 1.0, -g.y));
+    v_edge = a_uv.x;
+    v_light = u_light_vp * w;
+    gl_Position = u_proj * u_view * w;
+}
+"""
+
+WATER_FS = """
+#version 330 core
+in vec3 v_world, v_normal;
+in float v_edge;
+in vec4 v_light;
+uniform sampler2DShadow u_shadow;
+uniform vec3 u_sun_dir, u_sun_color, u_sky, u_ground, u_eye, u_fog;
+uniform float u_fog_density, u_time;
+uniform bool u_toon;
+out vec4 frag;
+float shadow_factor(vec3 n) {
+    vec3 p = v_light.xyz / v_light.w * 0.5 + 0.5;
+    if (p.z > 1.0) return 1.0;
+    float s = 0.0;
+    vec2 texel = 1.0 / vec2(textureSize(u_shadow, 0));
+    for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+            s += texture(u_shadow, vec3(p.xy + vec2(x, y) * texel, p.z - 0.002));
+    return s / 9.0;
+}
+void main() {
+    vec3 n = normalize(v_normal);
+    vec3 l = -u_sun_dir;
+    vec3 v = normalize(u_eye - v_world);
+    vec3 h = normalize(l + v);
+    float sh = shadow_factor(n);
+    vec3 deep = vec3(0.02, 0.10, 0.16), shallow = vec3(0.10, 0.32, 0.34);   // linear colors
+    vec3 base = mix(deep, shallow, smoothstep(0.55, 1.0, v_edge));
+    float nl = max(dot(n, l), 0.0);
+    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);      // Schlick: grazing = sky
+    float spec = pow(max(dot(n, h), 0.0), 160.0) * 2.0;                  // sun glints on the waves
+    if (u_toon) {
+        nl = floor(nl * 3.0 + 0.5) / 3.0;
+        sh = sh > 0.5 ? 1.0 : 0.0;
+        fres = floor(fres * 4.0 + 0.5) / 4.0;
+        spec = step(0.992, max(dot(n, h), 0.0)) * 1.2;
+    }
+    vec3 c = base * (mix(u_ground, u_sky, 0.7) + nl * u_sun_color * sh * 0.6);
+    c = mix(c, u_sky * 1.1, fres * 0.8);
+    c += spec * u_sun_color * sh;
+    float foam = smoothstep(0.88, 1.0, v_edge) * (0.55 + 0.45 * sin(u_time * 1.7 + v_world.x * 1.3 + v_world.z));
+    c = mix(c, vec3(0.9), foam * 0.5);                                   // a light ring of foam at the shore
+    float d = length(u_eye - v_world);
+    c = mix(u_fog, c, exp(-pow(d * u_fog_density, 2.0)));
+    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+    float alpha = mix(0.55, 0.92, smoothstep(0.0, 0.8, 1.0 - v_edge)) + fres * 0.3 + foam * 0.3;
+    frag = vec4(pow(c, vec3(1.0 / 2.2)), clamp(alpha, 0.0, 1.0));
+}
+"""
+
 class Renderer:
     def __init__(self, width, height):
         self.width, self.height = width, height
         self.main = Program(VS, FS)
         self.depth = Program(VS, DEPTH_FS)
         self.lines = Program(LINE_VS, LINE_FS)
+        try:                                        # P3: lake surface (if it fails, the lake is drawn plain)
+            self.water = Program(WATER_VS, WATER_FS)
+        except RuntimeError as e:
+            print("water shader:", e)
+            self.water = None
+        self.water_draws = []                       # P3: (model matrix, gpu primitive) of water this frame
         self.textures = {}
         self.white = self._texture_from_rgba(np.full((1, 1, 4), 255, np.uint8))
         self._make_shadow_map()
@@ -260,7 +355,7 @@ class Renderer:
                 mat = model.materials[pr.material]
                 pr.gpu = {"vao": vao, "count": len(pr.indices), "tex": self.texture(mat["image"]),
                           "color": mat["color"], "cutoff": float(mat.get("cutoff", 0.0)),
-                          "double": bool(mat.get("double", False))}
+                          "double": bool(mat.get("double", False)), "water": bool(mat.get("water", False))}
 
     def _make_shadow_map(self):
         self.shadow_tex = glGenTextures(1)
@@ -330,6 +425,10 @@ class Renderer:
                     prog.mat4("u_model", base @ world[i])
                 for pr in m.meshes[node["mesh"]]:
                     g = pr.gpu
+                    if g.get("water") and self.water is not None:   # P3: drawn later by _water_pass
+                        if prog is self.main:
+                            self.water_draws.append((base @ world[i], g))
+                        continue
                     glBindTexture(GL_TEXTURE_2D, g["tex"])          # P3: the depth pass needs it for cut-outs
                     prog.f("u_cutoff", g["cutoff"])
                     if prog is self.main:
@@ -379,7 +478,41 @@ class Renderer:
         glActiveTexture(GL_TEXTURE1)
         glBindTexture(GL_TEXTURE_2D, self.shadow_tex)
         glActiveTexture(GL_TEXTURE0)
+        self.water_draws = []
         self._draw_instances(p, instances, selected)
+        self._water_pass(view, proj, eye, fog_density)
+
+    def _water_pass(self, view, proj, eye, fog_density):
+        """P3: water surfaces found during the scene pass, drawn after everything opaque with alpha blending
+        (they write no depth, so what is under or behind them still shows)."""
+        if not self.water_draws:
+            return
+        w = self.water
+        glUseProgram(w.id)
+        w.mat4("u_view", view)
+        w.mat4("u_proj", proj)
+        w.mat4("u_light_vp", self.light_vp)
+        w.vec3("u_sun_dir", self.sun_dir)
+        w.vec3("u_sun_color", self.sun_color)
+        w.vec3("u_sky", self.sky * 0.9)
+        w.vec3("u_ground", self.ground_ambient)
+        w.vec3("u_eye", eye)
+        w.vec3("u_fog", self.fog ** 2.2)
+        w.f("u_fog_density", fog_density)
+        w.f("u_time", time.perf_counter() % 1000.0)
+        w.i("u_toon", self.toon)
+        w.i("u_shadow", 1)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glDepthMask(GL_FALSE)
+        for model, g in self.water_draws:
+            w.mat4("u_model", model)
+            glBindVertexArray(g["vao"])
+            glDrawElements(GL_TRIANGLES, g["count"], GL_UNSIGNED_INT, None)
+        glBindVertexArray(0)
+        glDepthMask(GL_TRUE)
+        glDisable(GL_BLEND)
+        glUseProgram(self.main.id)
 
     def begin_inset(self, x, y, w, h, border=3, border_color=(0.12, 0.16, 0.14)):
         """Start drawing into a small rectangle of the window (pixels, origin bottom-left).

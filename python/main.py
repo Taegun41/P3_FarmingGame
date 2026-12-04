@@ -197,10 +197,10 @@ class Game:
             self.farm_view = FarmView(self.farm, scene, self.renderer)
             scene.colliders += self.farm_view.colliders          # tree trunks on wild tiles
             self.sync_fences()                                   # P3: the starting fence is fence pieces too
-            if "lake" in fc:
-                lake, col = make_lake(fc["lake"])
-                extra.append(lake)
-                scene.colliders.append(col)
+            if "lake" in fc:                                     # P3: round lake, water shader, shore props
+                lake, cols, props = make_lake(fc["lake"], scene)
+                extra += lake + build_batches(props, (0.0, 0.0), 1, "lakeside")   # props: one static batch
+                scene.colliders += cols
         # P3: a dense forest belt along an area's edge, so the walkable limit is something you can see
         for a in (self.areas or {}).values():
             fo = a.get("forest")

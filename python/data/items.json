@@ -8,7 +8,7 @@
     "rice": {
       "name": "벼",
       "unit": "개",
-      "sell": 500
+      "sell": 1300
     },
     "fish_minnow": {
       "name": "피라미",
@@ -99,7 +99,7 @@
     "seed": {
       "name": "볍씨",
       "unit": "개",
-      "buy": 2000,
+      "buy": 3000,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png",
       "held": {
         "card": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds1.png",
@@ -109,7 +109,7 @@
     "sickle": {
       "name": "낫",
       "unit": "자루",
-      "buy": 0,
+      "buy": 15000,
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool1.png",
       "held": {
@@ -137,7 +137,7 @@
     "pickaxe": {
       "name": "곡괭이",
       "unit": "자루",
-      "buy": 0,
+      "buy": 25000,
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/pickaxe-32.png",
       "held": {
@@ -165,7 +165,7 @@
     "hoe": {
       "name": "괭이",
       "unit": "자루",
-      "buy": 0,
+      "buy": 20000,
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool3.png",
       "held": {
@@ -192,7 +192,7 @@
     "watering_can": {
       "name": "물뿌리개",
       "unit": "개",
-      "buy": 0,
+      "buy": 15000,
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool2.png",
       "held": {
@@ -218,7 +218,7 @@
     "pesticide": {
       "name": "농약",
       "unit": "봉",
-      "buy": 0,
+      "buy": 1000,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds55.png",
       "held": {
         "card": "icons/MV Icons Farm Tools/Individual Icons/farm-seeds55.png",
@@ -228,7 +228,7 @@
     "stake": {
       "name": "지지대",
       "unit": "개",
-      "buy": 0,
+      "buy": 2000,
       "icon": "icons/models/stake.png",
       "held": {
         "card": "icons/models/stake.png",
@@ -238,7 +238,7 @@
     "fishing_rod": {
       "name": "낚싯대",
       "unit": "개",
-      "buy": 0,
+      "buy": 30000,
       "tool": true,
       "icon": "icons/MV Icons Farm Tools/Individual Icons/farm-tool4.png",
       "held": {
@@ -264,7 +264,7 @@
     "scarecrow_1": {
       "name": "허수아비 ★",
       "unit": "개",
-      "buy": 0,
+      "buy": 10000,
       "icon": "icons/models/scarecrow_1.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeB.glb",
@@ -295,7 +295,7 @@
     "scarecrow_2": {
       "name": "허수아비 ★★",
       "unit": "개",
-      "buy": 0,
+      "buy": 40000,
       "icon": "icons/models/scarecrow_2.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeA.glb",
@@ -325,7 +325,7 @@
     "scarecrow_3": {
       "name": "허수아비 ★★★",
       "unit": "개",
-      "buy": 0,
+      "buy": 90000,
       "icon": "icons/models/scarecrow_3.png",
       "scarecrow": {
         "model": "scarecrow/scarecrow_typeC.glb",
@@ -355,13 +355,13 @@
     "fence": {
       "name": "울타리",
       "unit": "개",
-      "buy": 0,
+      "buy": 2000,
       "icon": "icons/models/fence.png"
     },
     "fence_gate": {
       "name": "울타리 문",
       "unit": "개",
-      "buy": 0,
+      "buy": 10000,
       "icon": "icons/models/fence_gate.png"
     }
   }

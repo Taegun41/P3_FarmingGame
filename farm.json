@@ -14,14 +14,14 @@
   "farm": {
     "origin": [348, -52], "tile": 4, "cols": 26, "rows": 26,
     "within": [357, -43, 443, 43],
-    "plots": [388, -24, 412, -8],
-    "fence": [384, -36, 416, -4], "gate": [397, 403],
+    "plots": [392, -24, 408, -12],
+    "fence": [392, -36, 408, -12], "gate": [397, 403],
     "houseLot": [[396, -36, 404, -24]],
-    "yardWild": [[389, -31, "tree"], [411, -31, "tree"], [392, -6, "grass"], [408, -6, "rock"], [405, -5, "grass"]],
+    "yardWild": [],
     "lake":  [352, 18, 384, 48],
     "exclude": [[412, 8, 452, 20]],
     "wild": { "grass": 0.55, "rock": 0.30, "tree": 0.15 },
-    "noTreeNear": [[400, -2, 7], [438, 15, 8]],
+    "noTreeNear": [[400, -8, 7], [438, 15, 8]],
     "seed": 7
   },
   "player": { "model": "mini-characters/character-male-a.glb", "pos": [434, 0, 15], "rotY": -90 },

@@ -490,7 +490,8 @@ class Farm:
     def now(self):
         return clock_text(self.minute)
 
-    EVENT_DAYS = {"pest": (2, 4), "rain": (3, 6), "bird": (5, 7), "beast": (6, 8)}  # 타임랩스 10일 중 사건 날 (연출 약 3일이 10일 안에 끝나게)
+    # 사건 날 (한 달 30일 중). 타임랩스의 날짜가 그날이 되면 연출한다 (24일까지: 연출이 30일 안에 끝나게)
+    EVENT_DAYS = {"pest": (2, 18), "rain": (3, 24), "bird": (12, 24), "beast": (11, 24)}
 
     def advance_month(self):
         """모든 벼가 한 단계 자란다(그 칸의 일조량으로). 바뀐 칸 목록을 돌려준다.

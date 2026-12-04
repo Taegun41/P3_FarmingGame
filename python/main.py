@@ -558,13 +558,15 @@ class Game:
 
     # -- sleeping: a month goes by as a time-lapse seen from the sky (P3) -------------------
     # out (fade to black) -> work (the month is computed while the screen is black)
-    # -> in (fade in, sky view) -> days (10 days and nights, the rice grows each night)
+    # -> in (fade in, sky view) -> days (the date runs 1..30 while the sky turns slowly, one day and night
+    #    every 10 days; each event plays on its date; the rice grows a third every 10 days)
     # -> out2 (fade to black, camera back) -> in2 (fade in) -> done
     # What happens in the month is decided in logic/ (farm.advance_month, farm.events);
     # this part only shows it.
     FADE = 0.6              # s
-    DAYS = 10               # days and nights shown for one month
-    DAY = 1.2               # s per day (Space: 4x)
+    CHAPTERS = 3            # one slow day and night of the sky for every 10 days of the month
+    CHAPTER = 5.6           # s per 10 days (Space: 8x)
+    UNITS = 4.0             # animation days per 10 days (rain and animals are timed in these units)
     GROW_FROM = 0.6         # this month's new rice mesh starts at this size and reaches 1
     SKY_VIEW = (48, 46)     # camera pitch (deg) and distance (m) over the paddies
 
@@ -626,6 +628,11 @@ class Game:
             t0 = time.time()
             s["month"], s["tiles"], s["events"] = self.pass_month()
             s["fired"] = set()
+            s["c"], s["ct"], s["vday"] = 0, 0.0, 0.0                # 10-day part, time in it, animation day
+            same = {}
+            for e in s["events"]:                                 # an event starts when the date shows its day
+                e["start"] = (e["day"] - 1) * self.UNITS / 10 + 0.3 * same.get(e["day"], 0)
+                same[e["day"]] = same.get(e["day"], 0) + 1
             s["took"] = time.time() - t0
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, self.GROW_FROM)
@@ -638,28 +645,31 @@ class Game:
             self.sky.apply(timelapse_hour(0.0))
             s["phase"], s["t"] = "in", 0.0
             return
-        fast = 4.0 if s["phase"] == "days" and pygame.key.get_pressed()[pygame.K_SPACE] else 1.0
+        fast = 8.0 if s["phase"] == "days" and pygame.key.get_pressed()[pygame.K_SPACE] else 1.0
         s["t"] += dt * fast
         if s["phase"] == "days":
-            total = self.DAYS * self.DAY
-            T = min(s["t"], total)
-            d, u = divmod(T / self.DAY, 1.0)
-            self.cam.yaw += 0.03 * dt * fast             # a slow turn around the paddies
-            grown = d + (max(0.0, (u - 0.75) / 0.25) if d < self.DAYS else 0.0)   # rice grows at night
-            k = self.GROW_FROM + (1 - self.GROW_FROM) * min(1.0, grown / self.DAYS)
+            s["ct"] += dt * fast
+            c = s["c"]
+            u = min(1.0, s["ct"] / self.CHAPTER)                 # one slow day and night per chapter
+            s["vday"] += dt * fast * self.UNITS / self.CHAPTER
+            day = s["vday"]
+            self.cam.yaw += 0.02 * dt * fast             # a slow turn around the paddies
+            night = max(0.0, (u - 0.75) / 0.25)          # rice grows at night
+            k = self.GROW_FROM + (1 - self.GROW_FROM) * min(1.0, (c + night) / self.CHAPTERS)
             for t in s["tiles"]:
                 self.farm_view.set_growth(t, k)
-            day = T / self.DAY
-            for i, e in enumerate(s["events"]):          # show the month's events on their day
-                if i not in s["fired"] and d + 1 >= e["day"]:
+            for i, e in enumerate(s["events"]):          # show the chapter's events at their time
+                if i not in s["fired"] and day >= e["start"]:
                     s["fired"].add(i)
-                    self.say(self.event_text(s["month"], e), 2.5)
+                    self.say(self.event_text(s["month"], e), 3.0)
                     self.play_event(e, day)
             self.swarm.update(day, dt * fast)
             self.rain.update(dt)                         # rain falls at real speed
-            self.sky.apply(timelapse_hour(u), self.rain.intensity(day))
-            if s["t"] >= total:
-                s["phase"], s["t"] = "out2", 0.0
+            self.sky.apply(timelapse_hour(u % 1.0), self.rain.intensity(day))
+            if s["ct"] >= self.CHAPTER:                  # the next 10 days
+                s["c"], s["ct"] = c + 1, 0.0
+                if s["c"] >= self.CHAPTERS:
+                    s["phase"], s["t"] = "out2", 0.0
             return
         if s["t"] < self.FADE:
             return
@@ -698,7 +708,7 @@ class Game:
         self.swarm.spawn(e["kind"], tiles, day, (c[0], c[2]))
 
     def event_text(self, month, e):
-        day = min(MONTH_DAYS, e["day"] * MONTH_DAYS // self.DAYS)
+        day = min(MONTH_DAYS, e["day"])
         n = len(e["tiles"])
         if e["kind"] == "rain":
             return f"{month}월 {day}일: 폭우! 벼 {n}칸이 비바람을 맞았어요"
@@ -1458,7 +1468,7 @@ class Game:
         if self.intro is not None and self.intro.hide_actors:   # P3: the player arrives with the bus
             gone = (self.player.inst, self.dog.inst, self.ball.inst)
             visible = [i for i in visible if all(i is not g for g in gone)]
-        if self.riding:                               # P3: the driver is inside the car
+        if self.riding or (self.sleep is not None and self.sleep["phase"] in ("work", "in", "days", "out2")):   # P3: car / asleep
             visible = [i for i in visible if i is not self.player.inst]
         elif not (self.intro is not None and self.intro.hide_actors) and self.sleep is None:
             key = self.held_key()                     # P3: the tool / seed / scarecrow in the right hand
@@ -1510,7 +1520,7 @@ class Game:
                                      (0.3, 1.0, 0.4) if ok else (1.0, 0.8, 0.2))
         self.draw_fishing_line(view, proj)            # P3: fishing line and splash rings
         if self.sleep is not None and self.sleep["phase"] == "days":   # P3: rain streaks over the paddies
-            self.rain.draw(self.renderer, view, proj, min(self.sleep["t"], self.DAYS * self.DAY) / self.DAY)
+            self.rain.draw(self.renderer, view, proj, self.sleep["vday"])
         if self.pixel_on:                             # P3: scale up with colour steps and outlines
             self.pixel.end(self.renderer)
         self.minimap.draw(self)                       # minimap (full resolution, after the post-process)
@@ -1648,12 +1658,11 @@ class Game:
 
     def draw_sleep(self):
         h, s = self.hud, self.sleep
-        if s["phase"] == "days":
-            T = min(s["t"], self.DAYS * self.DAY)
-            day = 1 + int(T / (self.DAYS * self.DAY) * (MONTH_DAYS - 1))
+        if s["phase"] == "days":                     # P3: the date runs 1, 2, 3 ... 30
+            day = min(MONTH_DAYS, 1 + int(s["vday"] * 10 / self.UNITS))
             h.rect(W / 2 - 120, 18, 240, 52, (0, 0, 0, 0.45))
             h.text(f"{s['month']}월 {day}일", W / 2, 26, 28, center=True)
-            h.text("Space: 빨리 감기", W / 2, H - 40, 16, (1, 1, 1, 0.7), center=True)
+            h.text("Space: 빨리 감기", W / 2, H - 52, 24, (0, 0, 0, 0.9), center=True, shadow=False)
         if self.message_t > 0:
             a = min(1.0, self.message_t / 0.4)
             h.text(self.message, W / 2, 110, 26, (1, 1, 0.85, a), center=True)

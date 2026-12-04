@@ -55,7 +55,7 @@ class _Mesh:
             for j in range(m):
                 a0, a1 = k0 + s * m + j, k0 + s * m + (j + 1) % m
                 b0, b1 = a0 + m, a1 + m
-                self.i += [a0, b0, b1, a0, b1, a1]
+                self.i += [a0, b1, b0, a0, a1, b1]          # 위에서 볼 때 반시계(앞면이 +y)
 
     def primitive(self, material):
         pr = gltf.Primitive()
